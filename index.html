@@ -34,6 +34,8 @@
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
@@ -234,10 +236,7 @@
                 <span class="text-[11px] text-slate-400">Натисніть на маркер</span>
               </div>
               
-              <div id="map-simulator" class="relative w-full h-60 bg-slate-200 dark:bg-slate-900 rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700/80">
-                <div class="absolute inset-0 opacity-30 bg-[radial-gradient(#14b8a6_1px,transparent_1px)] [background-size:16px_16px]"></div>
-                <!-- Шпильки на карті будуть згенеровані через JS -->
-              </div>
+              <div id="map-simulator" class="relative z-0 w-full h-60 bg-slate-200 dark:bg-slate-900 rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700/80"></div>
             </div>
 
             <!-- Вибрана деталь замовлення -->
@@ -1064,23 +1063,44 @@
       lucide.createIcons();
     }
 
-    function renderMapPins(data) {
-      const map = document.getElementById('map-simulator');
-      map.innerHTML = '<div class="absolute inset-0 opacity-30 bg-[radial-gradient(#14b8a6_1px,transparent_1px)] [background-size:16px_16px]"></div>';
+    const CITY_CENTERS = { 'Київ': [50.4501, 30.5234], 'Львів': [49.8397, 24.0297], 'Одеса': [46.4825, 30.7233], 'Дніпро': [48.4647, 35.0462] };
+    // Приблизні координати демо-замовлень
+    const DEMO_COORDS = { 'req-1': [50.4330, 30.5370], 'req-2': [50.3620, 30.4680], 'req-3': [49.8100, 23.9900], 'req-4': [50.4420, 30.4930] };
+    let leafletMap = null;
+    let markerLayer = null;
 
-      data.forEach(req => {
-        const pin = document.createElement('button');
-        pin.className = `absolute transform -translate-x-1/2 -translate-y-1/2 p-2 rounded-full transition-all shadow-lg ${
-          selectedRequestId === req.id ? 'bg-rose-500 text-white scale-125 z-10 ring-4 ring-rose-300' : 'bg-teal-600 text-white hover:scale-110'
-        }`;
-        pin.style.top = `${req.lat}%`;
-        pin.style.left = `${req.lng}%`;
-        pin.title = req.title;
-        pin.onclick = () => selectRequest(req.id);
-        pin.innerHTML = '<i data-lucide="map-pin" class="w-3.5 h-3.5"></i>';
-        map.appendChild(pin);
+    function getCoords(req) {
+      if (DEMO_COORDS[req.id]) return DEMO_COORDS[req.id];
+      // Для нових замовлень: точка біля центру міста (без пошуку за адресою)
+      const c = CITY_CENTERS[req.city] || CITY_CENTERS['Київ'];
+      return [c[0] + (req.lat - 50) / 1000, c[1] + (req.lng - 50) / 1000];
+    }
+
+    function renderMapPins(data) {
+      const el = document.getElementById('map-simulator');
+      if (!window.L) {
+        el.innerHTML = '<p class="p-4 text-xs text-slate-500">Карта не завантажилась. Перевірте інтернет.</p>';
+        return;
+      }
+      if (!leafletMap) {
+        leafletMap = L.map(el).setView([48.8, 31.2], 5);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(leafletMap);
+        markerLayer = L.layerGroup().addTo(leafletMap);
+        new ResizeObserver(() => leafletMap.invalidateSize()).observe(el);
+      }
+      markerLayer.clearLayers();
+      const points = data.map(req => {
+        const point = getCoords(req);
+        const active = selectedRequestId === req.id;
+        L.circleMarker(point, { radius: active ? 12 : 9, color: '#fff', weight: 2, fillColor: active ? '#f43f5e' : '#0d9488', fillOpacity: 1 })
+          .on('click', () => selectRequest(req.id))
+          .addTo(markerLayer);
+        return point;
       });
-      lucide.createIcons();
+      if (points.length) leafletMap.fitBounds(points, { padding: [30, 30], maxZoom: 13, animate: false });
     }
 
     // --- ФІЛЬТРАЦІЯ ---
