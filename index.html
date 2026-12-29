@@ -68,7 +68,7 @@
     <!-- ВЕРХНЯ НАВІГАЦІЯ -->
     <header class="sticky top-0 z-40 border-b backdrop-blur-md bg-white/90 dark:bg-slate-900/90 border-slate-200 dark:border-slate-800">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex items-center justify-between h-16">
+        <div class="flex flex-wrap items-center justify-between gap-y-2 py-2 sm:flex-nowrap sm:h-16 sm:py-0">
           
           <!-- Логотип -->
           <div className="flex items-center gap-3 cursor-pointer" onclick="switchTab('requests')">
@@ -86,7 +86,7 @@
           </div>
 
           <!-- Перемикач Ролей -->
-          <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
+          <div class="order-last w-full [&>button]:flex-1 [&>button]:justify-center sm:order-none sm:w-auto sm:[&>button]:flex-none flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
             <button
               id="role-cleaner-btn"
               onclick="setRole('cleaner')"
