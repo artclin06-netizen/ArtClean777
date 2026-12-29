@@ -1,0 +1,15 @@
+{
+  "name": "ArtClean — прибирання по Україні",
+  "short_name": "ArtClean",
+  "description": "Пошук та замовлення послуг прибирання",
+  "lang": "uk",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#2eae38",
+  "icons": [
+    {"src":"logo-artclean.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}

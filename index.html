@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ArtClean — пошук та замовлення прибирання</title>
+  <meta name="theme-color" content="#0d9488">
+  <meta name="description" content="ArtClean — платформа пошуку та замовлення послуг прибирання по Україні.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="logo-artclean.png" type="image/png">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Tailwind Configuration for Dark Mode -->
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .dark .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #334155;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-900 dark:text-slate-100 min-h-screen transition-colors duration-200">
+
+  <div id="app" class="flex flex-col min-h-screen">
+    
+    <!-- ТОСТ ПОВІДОМЛЕННЯ -->
+    <div id="toast" class="fixed top-5 right-5 z-50 transform translate-x-full opacity-0 transition-all duration-300 bg-emerald-600 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3">
+      <i data-lucide="check-circle" class="w-5 h-5"></i>
+      <span id="toast-text" class="font-medium text-sm">Операція успішна!</span>
+    </div>
+
+    <!-- ВЕРХНЯ НАВІГАЦІЯ -->
+    <header class="sticky top-0 z-40 border-b backdrop-blur-md bg-white/90 dark:bg-slate-900/90 border-slate-200 dark:border-slate-800">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex items-center justify-between h-16">
+          
+          <!-- Логотип -->
+          <div className="flex items-center gap-3 cursor-pointer" onclick="switchTab('requests')">
+            <div class="flex items-center gap-3 cursor-pointer">
+              <img src="logo-artclean.png" alt="Логотип ArtClean" class="w-11 h-11 rounded-xl object-cover shadow-md border border-emerald-200">
+              <div>
+                <span class="text-xl font-black bg-gradient-to-r from-teal-600 to-emerald-500 bg-clip-text text-transparent">
+                  ArtClean
+                </span>
+                <span class="hidden sm:inline-block text-xs font-semibold px-2 py-0.5 ml-2 bg-emerald-100 text-emerald-800 rounded-full dark:bg-emerald-950 dark:text-emerald-300">
+                  Платформа прибирання
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Перемикач Ролей -->
+          <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
+            <button
+              id="role-cleaner-btn"
+              onclick="setRole('cleaner')"
+              class="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition bg-white dark:bg-slate-700 text-teal-600 dark:text-teal-400 shadow-sm"
+            >
+              <i data-lucide="user-check" class="w-4 h-4"></i>
+              <span>Я Клінер</span>
+            </button>
+            <button
+              id="role-client-btn"
+              onclick="setRole('client')"
+              class="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900"
+            >
+              <i data-lucide="home" class="w-4 h-4"></i>
+              <span>Я Клієнт</span>
+            </button>
+          </div>
+
+          <!-- Кнопки керування -->
+          <div class="flex items-center gap-2">
+            <button 
+              onclick="toggleTheme()"
+              class="p-2.5 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              title="Переключити тему"
+            >
+              <i id="theme-icon" data-lucide="moon" class="w-5 h-5"></i>
+            </button>
+
+            <button
+              id="action-header-btn"
+              onclick="switchTab('calculator')"
+              class="hidden sm:flex items-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3.5 py-2 rounded-xl text-xs font-semibold transition border border-slate-200 dark:border-slate-700"
+            >
+              <i data-lucide="calculator" class="w-4 h-4 text-teal-500"></i>
+              <span>Калькулятор</span>
+            </button>
+          </div>
+
+        </div>
+      </div>
+    </header>
+
+    <!-- ТАБ-НАВІГАЦІЯ -->
+    <div class="border-b bg-white dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 shadow-sm">
+      <div class="max-w-7xl mx-auto px-4 flex gap-4 overflow-x-auto text-sm font-medium" id="tabs-container">
+        <!-- Таби будуть динамічно оновлюватись за допомогою JS -->
+      </div>
+    </div>
+
+    <!-- ОСНОВНИЙ КОНТЕНТ -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full">
+
+      <!-- ================= 1. ПОШУК ЗАЯВОК (КЛІНЕР) ================= -->
+      <section id="tab-requests" class="tab-content space-y-6">
+        
+        <!-- Фільтри -->
+        <div class="p-5 rounded-2xl shadow-sm border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            
+            <div class="relative">
+              <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400"></i>
+              <input
+                type="text"
+                id="search-input"
+                placeholder="Пошук за описом, вулицею..."
+                oninput="applyFilters()"
+                class="w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm transition focus:outline-none focus:ring-2 focus:ring-teal-500 bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+              />
+            </div>
+
+            <div>
+              <select
+                id="filter-city"
+                onchange="applyFilters()"
+                class="w-full py-2.5 px-3 rounded-xl border text-sm transition focus:outline-none focus:ring-2 focus:ring-teal-500 bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+              >
+                <option value="all">Усі міста</option>
+                <option value="Київ">Київ</option>
+                <option value="Львів">Львів</option>
+                <option value="Одеса">Одеса</option>
+                <option value="Дніпро">Дніпро</option>
+              </select>
+            </div>
+
+            <div>
+              <select
+                id="filter-type"
+                onchange="applyFilters()"
+                class="w-full py-2.5 px-3 rounded-xl border text-sm transition focus:outline-none focus:ring-2 focus:ring-teal-500 bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+              >
+                <option value="all">Усі типи прибирання</option>
+                <option value="general">Генеральне</option>
+                <option value="maintenance">Підтримуюче</option>
+                <option value="repair">Після ремонту</option>
+                <option value="office">Офіси</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <input
+                type="number"
+                id="filter-min-price"
+                placeholder="Мін. ціна (грн)"
+                oninput="applyFilters()"
+                class="w-full py-2.5 px-3 rounded-xl border text-sm transition focus:outline-none focus:ring-2 focus:ring-teal-500 bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+              />
+            </div>
+
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-100 dark:border-slate-700/60 text-xs">
+            <label class="flex items-center gap-2 cursor-pointer font-semibold text-rose-500">
+              <input
+                type="checkbox"
+                id="filter-urgent"
+                onchange="applyFilters()"
+                class="w-4 h-4 rounded text-teal-600 focus:ring-teal-500"
+              />
+              <span>🔥 Тільки термінові замовлення</span>
+            </label>
+
+            <div class="text-slate-500">
+              Знайдено замовлень: <span id="requests-count" class="font-bold text-slate-800 dark:text-slate-200">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Сітка: Список + Карта -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          
+          <!-- Список замовлень -->
+          <div id="requests-list" class="lg:col-span-7 space-y-4">
+            <!-- Динамічно через JS -->
+          </div>
+
+          <!-- Деталі + Симулятор Карти -->
+          <div class="lg:col-span-5 space-y-4">
+            
+            <!-- Карта -->
+            <div class="p-4 rounded-2xl border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 shadow-sm">
+              <div class="flex items-center justify-between mb-3">
+                <h4 class="font-bold text-sm flex items-center gap-2">
+                  <i data-lucide="map-pin" class="w-4 h-4 text-teal-500"></i> Інтерактивна Карта об'єктів
+                </h4>
+                <span class="text-[11px] text-slate-400">Натисніть на маркер</span>
+              </div>
+              
+              <div id="map-simulator" class="relative w-full h-60 bg-slate-200 dark:bg-slate-900 rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700/80">
+                <div class="absolute inset-0 opacity-30 bg-[radial-gradient(#14b8a6_1px,transparent_1px)] [background-size:16px_16px]"></div>
+                <!-- Шпильки на карті будуть згенеровані через JS -->
+              </div>
+            </div>
+
+            <!-- Вибрана деталь замовлення -->
+            <div id="request-detail-card" class="p-5 rounded-2xl border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 shadow-sm">
+              <div class="text-center py-8 text-slate-400">
+                <i data-lucide="mouse-pointer-click" class="w-10 h-10 mx-auto mb-2 opacity-60"></i>
+                <p class="text-xs">Оберіть замовлення зі списку ліворуч або на карті для детального перегляду</p>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- ================= 2. SMART КАЛЬКУЛЯТОР ================= -->
+      <section id="tab-calculator" class="tab-content hidden max-w-3xl mx-auto space-y-6">
+        <div class="text-center">
+          <h2 class="text-2xl font-black mb-1">Smart Калькулятор вартiстi та часу</h2>
+          <p class="text-slate-500 dark:text-slate-400 text-xs sm:text-sm">Точний розрахунок обсягу робіт, тривалості прибирання та рекомендованого прайсу</p>
+        </div>
+
+        <div class="p-6 rounded-2xl border shadow-sm bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 space-y-6">
+          
+          <!-- Тип -->
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Тип приміщення та прибирання</label>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button onclick="setCalcType('maintenance')" id="calc-type-maintenance" class="calc-type-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition">Підтримуюче</button>
+              <button onclick="setCalcType('general')" id="calc-type-general" class="calc-type-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition">Генеральне</button>
+              <button onclick="setCalcType('repair')" id="calc-type-repair" class="calc-type-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition">Після ремонту</button>
+              <button onclick="setCalcType('office')" id="calc-type-office" class="calc-type-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition">Офіс</button>
+            </div>
+          </div>
+
+          <!-- Ползунок Площі -->
+          <div>
+            <div class="flex justify-between items-center mb-2">
+              <label class="text-sm font-bold">Площа приміщення (м²):</label>
+              <span id="calc-area-val" class="text-xl font-black text-teal-600 dark:text-teal-400">60 м²</span>
+            </div>
+            <input
+              type="range"
+              min="15"
+              max="250"
+              step="5"
+              value="60"
+              id="calc-area-input"
+              oninput="updateCalculator()"
+              className="w-full accent-teal-600"
+              class="w-full accent-teal-600 h-2 bg-slate-200 dark:bg-slate-700 rounded-lg cursor-pointer"
+            />
+            <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+              <span>15 м²</span>
+              <span>125 м²</span>
+              <span>250 м²</span>
+            </div>
+          </div>
+
+          <!-- Кількість вікон та санвузлів -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            <div>
+              <label class="block text-xs font-bold text-slate-500 mb-1">Кількість вікон (шт)</label>
+              <input
+                type="number"
+                id="calc-windows"
+                value="3"
+                min="0"
+                oninput="updateCalculator()"
+                class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+              />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-500 mb-1">Ступінь забруднення</label>
+              <select
+                id="calc-dirt"
+                onchange="updateCalculator()"
+                class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+              >
+                <option value="1">Стандартне</option>
+                <option value="1.25">Середне (є плями / наліт)</option>
+                <option value="1.5">Сильне забруднення</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Чекбокси послуг -->
+          <div class="space-y-2 pt-2">
+            <span class="block text-xs font-bold text-slate-500">Додаткові опції:</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+              <label class="flex items-center gap-2 cursor-pointer p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <input type="checkbox" id="calc-fridge" onchange="updateCalculator()" class="rounded text-teal-600" />
+                <span>Холодильник всередині (+350 ₴)</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <input type="checkbox" id="calc-oven" onchange="updateCalculator()" class="rounded text-teal-600" />
+                <span>Духовка / Мікрохвильовка (+250 ₴)</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <input type="checkbox" id="calc-balcony" onchange="updateCalculator()" class="rounded text-teal-600" />
+                <span>Прибирання балкона (+400 ₴)</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <input type="checkbox" id="calc-dishes" onchange="updateCalculator()" class="rounded text-teal-600" />
+                <span>Миття посуду (+200 ₴)</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Результат розрахунку -->
+          <div class="p-5 bg-gradient-to-r from-teal-900/10 to-emerald-900/10 border border-teal-500/30 rounded-2xl space-y-4">
+            <h4 class="text-xs font-bold text-teal-600 dark:text-teal-400 uppercase tracking-wider">Підсумковий розрахунок:</h4>
+            
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+              <div class="p-3 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700">
+                <span class="block text-[11px] text-slate-400 mb-0.5">Рекомендована ціна</span>
+                <span id="calc-res-price" class="text-2xl font-black text-emerald-600 dark:text-emerald-400">0 ₴</span>
+              </div>
+
+              <div class="p-3 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700">
+                <span class="block text-[11px] text-slate-400 mb-0.5">Орієнтовний час</span>
+                <span id="calc-res-time" class="text-2xl font-black text-teal-600 dark:text-teal-400">0 год</span>
+              </div>
+
+              <div class="p-3 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700">
+                <span class="block text-[11px] text-slate-400 mb-0.5">Виконавців</span>
+                <span id="calc-res-team" class="text-2xl font-black text-purple-600 dark:text-purple-400">1 людина</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ================= 3. ПРОФІЛЬ КЛІНЕРА ================= -->
+      <section id="tab-profile" class="tab-content hidden max-w-4xl mx-auto space-y-6">
+        <div class="p-6 rounded-2xl border shadow-sm bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
+          
+          <!-- Шапка профілю -->
+          <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-700">
+            <div class="flex items-center gap-4">
+              <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-400 flex items-center justify-center text-white text-2xl font-black shadow-md">
+                АК
+              </div>
+              <div>
+                <h2 class="text-xl font-bold flex items-center gap-2">
+                  <span id="prof-name-display">Анна Ковальчук</span>
+                  <i data-lucide="badge-check" class="w-5 h-5 text-emerald-500"></i>
+                </h2>
+                <p id="prof-title-display" class="text-slate-500 text-sm">Професійний клінер • Експерт</p>
+                <div class="flex items-center gap-3 text-xs mt-1">
+                  <span class="flex items-center gap-1 text-amber-500 font-bold">
+                    <i data-lucide="star" class="w-3.5 h-3.5 fill-amber-400"></i> 4.96
+                  </span>
+                  <span class="text-slate-400">(42 відгуки)</span>
+                  <span class="text-slate-400">• Досвід 4 роки</span>
+                </div>
+              </div>
+            </div>
+
+            <button 
+              onclick="saveProfile()"
+              class="bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition shadow-sm"
+            >
+              Зберегти зміни
+            </button>
+          </div>
+
+          <!-- Редагування даних -->
+          <div class="py-6 border-b border-slate-200 dark:border-slate-700 space-y-4">
+            <h3 class="font-bold text-sm">Основні дані профілю</h3>
+            
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">ПІБ</label>
+                <input type="text" id="prof-name-input" value="Анна Ковальчук" class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Спеціалізація</label>
+                <input type="text" id="prof-title-input" value="Професійний клінер • Експерт" class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-500 mb-1">Про мене та обладнання</label>
+              <textarea id="prof-about-input" rows="3" class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700">Якісне та швидке прибирання будь-якої складності. Використовую екологічну німецьку хімію та професійний пилосос Kärcher. Пунктуальність та акуратність гарантую!</textarea>
+            </div>
+          </div>
+
+          <!-- Прайс лист -->
+          <div class="py-6 border-b border-slate-200 dark:border-slate-700 space-y-3">
+            <h3 class="font-bold text-sm">Мій Прайс-лист</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="flex justify-between items-center p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+                <span class="text-xs font-medium">Підтримуюче прибирання</span>
+                <span class="text-xs font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-1 rounded-md">від 30 ₴/м²</span>
+              </div>
+              <div class="flex justify-between items-center p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+                <span class="text-xs font-medium">Генеральне прибирання</span>
+                <span class="text-xs font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-1 rounded-md">від 55 ₴/м²</span>
+              </div>
+              <div class="flex justify-between items-center p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+                <span class="text-xs font-medium">Після ремонту</span>
+                <span class="text-xs font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-1 rounded-md">від 75 ₴/м²</span>
+              </div>
+              <div class="flex justify-between items-center p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+                <span class="text-xs font-medium">Мийка вікон</span>
+                <span class="text-xs font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-1 rounded-md">150 ₴ / шт</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Приклади робіт До/Після -->
+          <div class="pt-6 space-y-3">
+            <h3 class="font-bold text-sm">Приклади робіт (До / Після)</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 space-y-2">
+                <span class="text-xs font-bold text-teal-600">Кухонна плита та витяжка</span>
+                <div class="text-xs space-y-1">
+                  <p class="text-rose-500">❌ <strong>До:</strong> Застарілий жировий наліт, нагар</p>
+                  <p class="text-emerald-600">✅ <strong>Після:</strong> Ідеальний блиск, видалено 100% нагару</p>
+                </div>
+              </div>
+
+              <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 space-y-2">
+                <span class="text-xs font-bold text-teal-600">Ванна кімната після ремонту</span>
+                <div class="text-xs space-y-1">
+                  <p class="text-rose-500">❌ <strong>До:</strong> Будівельний пил, сліди затирки</p>
+                  <p class="text-emerald-600">✅ <strong>Після:</strong> Очищений кахель та сяючі змішувачі</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ================= 4. СТВОРЕННЯ ЗАЯВКИ (КЛІЄНТ WIZARD) ================= -->
+      <section id="tab-create" class="tab-content hidden max-w-2xl mx-auto space-y-6">
+        <div class="text-center">
+          <h2 class="text-2xl font-black mb-1">Створити замовлення на прибирання</h2>
+          <p class="text-slate-500 text-xs sm:text-sm">Заповніть деталі за 4 кроки та отримайте відгуки від перевірених виконавців</p>
+        </div>
+
+        <!-- Прогрес Кроків -->
+        <div class="flex justify-between items-center px-4">
+          <div id="step-dot-1" class="step-dot flex items-center justify-center w-8 h-8 rounded-full font-bold text-xs bg-emerald-600 text-white">1</div>
+          <div id="step-line-1" class="step-line flex-1 h-1 bg-slate-200 dark:bg-slate-700 mx-2"></div>
+          
+          <div id="step-dot-2" class="step-dot flex items-center justify-center w-8 h-8 rounded-full font-bold text-xs bg-slate-200 dark:bg-slate-700 text-slate-500">2</div>
+          <div id="step-line-2" class="step-line flex-1 h-1 bg-slate-200 dark:bg-slate-700 mx-2"></div>
+          
+          <div id="step-dot-3" class="step-dot flex items-center justify-center w-8 h-8 rounded-full font-bold text-xs bg-slate-200 dark:bg-slate-700 text-slate-500">3</div>
+          <div id="step-line-3" class="step-line flex-1 h-1 bg-slate-200 dark:bg-slate-700 mx-2"></div>
+          
+          <div id="step-dot-4" class="step-dot flex items-center justify-center w-8 h-8 rounded-full font-bold text-xs bg-slate-200 dark:bg-slate-700 text-slate-500">4</div>
+        </div>
+
+        <!-- Форма -->
+        <form id="wizard-form" onsubmit="handleWizardSubmit(event)" class="p-6 rounded-2xl border shadow-sm bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 space-y-6">
+          
+          <!-- КРОК 1 -->
+          <div id="wizard-step-1" class="wizard-step space-y-4">
+            <h3 class="font-bold text-base border-b pb-2 border-slate-200 dark:border-slate-700">Крок 1: Тип та площа приміщення</h3>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-500 mb-2">Оберіть тип прибирання</label>
+              <div class="grid grid-cols-2 gap-3">
+                <div onclick="setWizardType('general')" id="wiz-type-general" class="wiz-type-card p-3 rounded-xl border cursor-pointer transition border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20">
+                  <span class="font-bold text-xs block">Генеральне</span>
+                  <span class="text-[11px] text-slate-500">Повне очищення всіх куточків</span>
+                </div>
+                <div onclick="setWizardType('maintenance')" id="wiz-type-maintenance" class="wiz-type-card p-3 rounded-xl border cursor-pointer transition border-slate-200 dark:border-slate-700">
+                  <span class="font-bold text-xs block">Підтримуюче</span>
+                  <span class="text-[11px] text-slate-500">Регулярна підтримка чистоти</span>
+                </div>
+                <div onclick="setWizardType('repair')" id="wiz-type-repair" class="wiz-type-card p-3 rounded-xl border cursor-pointer transition border-slate-200 dark:border-slate-700">
+                  <span class="font-bold text-xs block">Після ремонту</span>
+                  <span class="text-[11px] text-slate-500">Очищення від пилу й затирки</span>
+                </div>
+                <div onclick="setWizardType('office')" id="wiz-type-office" class="wiz-type-card p-3 rounded-xl border cursor-pointer transition border-slate-200 dark:border-slate-700">
+                  <span class="font-bold text-xs block">Офіс</span>
+                  <span class="text-[11px] text-slate-500">Прибирання робочих зон</span>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-500 mb-1">Короткий заголовок заявки</label>
+              <input
+                type="text"
+                id="wiz-title"
+                required
+                placeholder="напр. Генеральне прибирання 2-кімн. квартири"
+                class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+              />
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Площа (м²)</label>
+                <input
+                  type="number"
+                  id="wiz-area"
+                  min="10"
+                  value="50"
+                  required
+                  oninput="recalcWizardPrice()"
+                  class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Кількість кімнат</label>
+                <input
+                  type="number"
+                  id="wiz-rooms"
+                  min="1"
+                  value="2"
+                  required
+                  class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+                />
+              </div>
+            </div>
+
+            <button type="button" onclick="goToStep(2)" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition text-sm shadow-md">
+              Далі: Додаткові послуги →
+            </button>
+          </div>
+
+          <!-- КРОК 2 -->
+          <div id="wizard-step-2" class="wizard-step hidden space-y-4">
+            <h3 class="font-bold text-base border-b pb-2 border-slate-200 dark:border-slate-700">Крок 2: Додаткові послуги</h3>
+
+            <div class="space-y-2">
+              <label class="flex items-center gap-3 p-3 rounded-xl border cursor-pointer border-slate-200 dark:border-slate-700">
+                <input type="checkbox" value="Миття вікон" class="wiz-extra-check rounded text-emerald-600" onchange="recalcWizardPrice()" />
+                <span class="text-xs font-semibold">Миття вікон та балконів (+400 ₴)</span>
+              </label>
+              <label class="flex items-center gap-3 p-3 rounded-xl border cursor-pointer border-slate-200 dark:border-slate-700">
+                <input type="checkbox" value="Холодильник" class="wiz-extra-check rounded text-emerald-600" onchange="recalcWizardPrice()" />
+                <span class="text-xs font-semibold">Чистка холодильника всередині (+350 ₴)</span>
+              </label>
+              <label class="flex items-center gap-3 p-3 rounded-xl border cursor-pointer border-slate-200 dark:border-slate-700">
+                <input type="checkbox" value="Духовка" class="wiz-extra-check rounded text-emerald-600" onchange="recalcWizardPrice()" />
+                <span class="text-xs font-semibold">Миття духової шафи / мікрохвильовки (+250 ₴)</span>
+              </label>
+              <label class="flex items-center gap-3 p-3 rounded-xl border cursor-pointer border-slate-200 dark:border-slate-700">
+                <input type="checkbox" value="Хімчистка" class="wiz-extra-check rounded text-emerald-600" onchange="recalcWizardPrice()" />
+                <span class="text-xs font-semibold">Хімчистка м'яких меблів (+600 ₴)</span>
+              </label>
+            </div>
+
+            <div class="flex gap-3 pt-2">
+              <button type="button" onclick="goToStep(1)" class="px-5 py-3 border rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700">Назад</button>
+              <button type="button" onclick="goToStep(3)" class="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md">Далі: Адреса та час →</button>
+            </div>
+          </div>
+
+          <!-- КРОК 3 -->
+          <div id="wizard-step-3" class="wizard-step hidden space-y-4">
+            <h3 class="font-bold text-base border-b pb-2 border-slate-200 dark:border-slate-700">Крок 3: Локація та час</h3>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Місто</label>
+                <select id="wiz-city" class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700">
+                  <option value="Київ">Київ</option>
+                  <option value="Львів">Львів</option>
+                  <option value="Одеса">Одеса</option>
+                  <option value="Дніпро">Дніпро</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Район</label>
+                <input type="text" id="wiz-district" placeholder="напр. Печерський" class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-500 mb-1">Точна адреса</label>
+              <input type="text" id="wiz-address" required placeholder="вул. Хрещатик, 15" class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Дата</label>
+                <input type="date" id="wiz-date" required class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Час</label>
+                <input type="time" id="wiz-time" value="10:00" required class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700" />
+              </div>
+            </div>
+
+            <div class="space-y-2 pt-1">
+              <label class="flex items-center gap-2 cursor-pointer text-xs font-semibold text-rose-500">
+                <input type="checkbox" id="wiz-urgent" class="rounded text-rose-600" />
+                <span>🔥 Термінове замовлення (потрібно виконати терміново)</span>
+              </label>
+
+              <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-600 dark:text-slate-300">
+                <input type="checkbox" id="wiz-pets" class="rounded text-emerald-600" />
+                <span>🐾 У приміщенні є домашні тварини</span>
+              </label>
+            </div>
+
+            <div class="flex gap-3 pt-2">
+              <button type="button" onclick="goToStep(2)" class="px-5 py-3 border rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700">Назад</button>
+              <button type="button" onclick="goToStep(4)" class="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md">Далі: Розрахунок та підтвердження →</button>
+            </div>
+          </div>
+
+          <!-- КРОК 4 -->
+          <div id="wizard-step-4" class="wizard-step hidden space-y-4">
+            <h3 class="font-bold text-base border-b pb-2 border-slate-200 dark:border-slate-700">Крок 4: Підтвердження замовлення</h3>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-500 mb-1">Ваш пропонований бюджет (грн)</label>
+              <input
+                type="number"
+                id="wiz-budget"
+                placeholder="Введіть бюджет"
+                class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 font-bold text-emerald-600"
+              />
+              <span class="text-[11px] text-slate-400 mt-1 block">Рекомендована ціна розрахована автоматично</span>
+            </div>
+
+            <div class="p-4 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30">
+              <label for="wiz-payment" class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-2">Спосіб оплати</label>
+              <select id="wiz-payment" class="w-full p-3 rounded-xl border text-sm bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700">
+                <option value="cash">Готівкою виконавцю після прибирання</option>
+                <option value="card">Банківською карткою через ArtClean</option>
+              </select>
+              <p class="text-[11px] text-slate-500 mt-2">Комісія платформи — 10% від вартості замовлення. Онлайн-оплата буде підключена після інтеграції платіжного провайдера.</p>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-500 mb-1">Коментар до замовлення</label>
+              <textarea id="wiz-desc" rows="3" placeholder="Додаткові деталі для клінера..." class="w-full p-2.5 rounded-xl border text-sm bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"></textarea>
+            </div>
+
+            <!-- Резюме -->
+            <div id="wiz-summary" class="p-4 rounded-xl border bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-xs space-y-1 text-slate-600 dark:text-slate-300">
+              <!-- Заповнюється JS -->
+            </div>
+
+            <div class="flex gap-3 pt-2">
+              <button type="button" onclick="goToStep(3)" class="px-5 py-3 border rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700">Назад</button>
+              <button type="submit" class="flex-1 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold rounded-xl text-sm shadow-lg">
+                Опублікувати замовлення ✨
+              </button>
+            </div>
+          </div>
+
+        </form>
+      </section>
+
+      <!-- ================= 5. МОЇ ЗАМОВЛЕННЯ (КЛІЄНТ) ================= -->
+      <section id="tab-my-orders" class="tab-content hidden max-w-4xl mx-auto space-y-6">
+        <div class="flex justify-between items-center mb-2">
+          <h2 class="text-2xl font-black">Мої замовлення</h2>
+          <button onclick="switchTab('create')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="plus" class="w-4 h-4"></i> Створити нове
+          </button>
+        </div>
+
+        <div id="my-orders-list" class="space-y-4">
+          <!-- Заповнюється JS -->
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ВСПЛИВАЮЧИЙ ЧАТ СИМУЛЯТОР -->
+    <div id="chat-modal" class="fixed bottom-4 right-4 z-50 w-80 sm:w-96 shadow-2xl rounded-2xl border hidden overflow-hidden bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700">
+      <div class="p-3 bg-gradient-to-r from-teal-600 to-emerald-600 text-white flex justify-between items-center">
+        <div class="flex items-center gap-2">
+          <i data-lucide="message-square" class="w-4 h-4"></i>
+          <span id="chat-target-name" class="font-bold text-xs truncate">Чат з клінером</span>
+        </div>
+        <button onclick="closeChat()" class="text-white hover:text-slate-200 text-xs font-bold px-2 py-0.5">✕</button>
+      </div>
+
+      <div id="chat-messages" class="h-64 p-3 overflow-y-auto space-y-2 text-xs custom-scrollbar">
+        <!-- Повідомлення JS -->
+      </div>
+
+      <div class="p-2 border-t border-slate-200 dark:border-slate-700 flex gap-2 bg-slate-50 dark:bg-slate-900">
+        <input
+          type="text"
+          id="chat-input"
+          placeholder="Напишіть повідомлення..."
+          onkeydown="if(event.key==='Enter') sendChatMessage()"
+          class="flex-1 p-2 rounded-xl border text-xs focus:outline-none bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+        />
+        <button onclick="sendChatMessage()" class="bg-teal-600 text-white p-2 rounded-xl hover:bg-teal-700">
+          <i data-lucide="send" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ГОЛОВНИЙ СКРИПТ ДОДАТКА -->
+  <script>
+    // --- ПОЧАТКОВІ ДАНІ ---
+    let currentRole = 'cleaner'; // 'cleaner' | 'client'
+    let currentTab = 'requests';
+    let isDarkMode = false;
+    let selectedRequestId = null;
+    let currentWizardStep = 1;
+    let wizardSelectedType = 'general';
+
+    // Демо-замовлення
+    let requestsData = [
+      {
+        id: 'req-1',
+        title: 'Генеральне прибирання 3-кімнатної квартири',
+        clientName: 'Олена К.',
+        type: 'general',
+        typeName: 'Генеральне',
+        area: 75,
+        rooms: 3,
+        city: 'Київ',
+        district: 'Печерський',
+        address: 'вул. Лесі Українки, 14',
+        date: '2026-10-18',
+        time: '10:00',
+        budget: 3400,
+        urgent: true,
+        extras: ['Миття вікон', 'Хімчистка дивану'],
+        description: 'Потрібно ретельно вимити квартиру після виїзду орендарів. Особливу увагу приділити кухні та санвузлу.',
+        lat: 40,
+        lng: 50,
+        applied: false
+      },
+      {
+        id: 'req-2',
+        title: 'Підтримуюче прибирання приватного будинку',
+        clientName: 'Андрій В.',
+        type: 'maintenance',
+        typeName: 'Підтримуюче',
+        area: 140,
+        rooms: 5,
+        city: 'Київ',
+        district: 'Голосіївський',
+        address: 'вул. Метрологічна, 42',
+        date: '2026-10-20',
+        time: '09:00',
+        budget: 2600,
+        urgent: false,
+        extras: ['Холодильник'],
+        description: 'Регулярне прибирання. Пилосос, вологе прибирання, протирання пилу з усіх поверхонь.',
+        lat: 65,
+        lng: 35,
+        applied: false
+      },
+      {
+        id: 'req-3',
+        title: 'Прибирання новобудови після ремонту',
+        clientName: 'Ірина М.',
+        type: 'repair',
+        typeName: 'Після ремонту',
+        area: 55,
+        rooms: 2,
+        city: 'Львів',
+        district: 'Франківський',
+        address: 'вул. Наукова, 7',
+        date: '2026-10-17',
+        time: '11:00',
+        budget: 4200,
+        urgent: true,
+        extras: ['Миття вікон', 'Видалення затирки'],
+        description: 'Квартира після оздоблювальних робіт. Багато будпилу. Потрібен потужний пилосос.',
+        lat: 25,
+        lng: 70,
+        applied: false
+      },
+      {
+        id: 'req-4',
+        title: 'Прибирання офісного приміщення',
+        clientName: 'IT-Studio',
+        type: 'office',
+        typeName: 'Офіс',
+        area: 180,
+        rooms: 6,
+        city: 'Київ',
+        district: 'Шевченківський',
+        address: 'вул. Жилянська, 110',
+        date: '2026-10-19',
+        time: '18:00',
+        budget: 3800,
+        urgent: false,
+        extras: ['Кухонна зона'],
+        description: 'Вечірнє прибирання офісу після робочого дня. Винос сміття, протирання столів, миття підлоги.',
+        lat: 50,
+        lng: 20,
+        applied: false
+      }
+    ];
+
+    let myOrdersData = [];
+
+    // Чат дані
+    let chatMessagesList = [
+      { sender: 'them', text: 'Доброго дня! Чи вільні ви на цю суботу?', time: '12:30' },
+      { sender: 'me', text: 'Вітаю! Так, субота вільна. Який обсяг робіт?', time: '12:32' }
+    ];
+
+    // --- ІНІЦІАЛІЗАЦІЯ ---
+    window.onload = function() {
+      lucide.createIcons();
+      updateTabs();
+      renderRequestsList(requestsData);
+      renderMapPins(requestsData);
+      updateCalculator();
+      
+      // Встановлюємо сьогоднішню дату для календаря
+      const today = new Date().toISOString().split('T')[0];
+      document.getElementById('wiz-date').value = today;
+    };
+
+    // --- СПОВІЩЕННЯ (TOAST) ---
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-text').innerText = message;
+      toast.classList.remove('translate-x-full', 'opacity-0');
+      setTimeout(() => {
+        toast.classList.add('translate-x-full', 'opacity-0');
+      }, 3500);
+    }
+
+    // --- ТЕМА ---
+    function toggleTheme() {
+      isDarkMode = !isDarkMode;
+      if (isDarkMode) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+      lucide.createIcons();
+    }
+
+    // --- ПЕРЕМКНЕННЯ РОЛЕЙ ---
+    function setRole(role) {
+      currentRole = role;
+      
+      const cleanerBtn = document.getElementById('role-cleaner-btn');
+      const clientBtn = document.getElementById('role-client-btn');
+      
+      if (role === 'cleaner') {
+        cleanerBtn.className = "flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition bg-white dark:bg-slate-700 text-teal-600 dark:text-teal-400 shadow-sm";
+        clientBtn.className = "flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900";
+        switchTab('requests');
+      } else {
+        clientBtn.className = "flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm";
+        cleanerBtn.className = "flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900";
+        switchTab('create');
+      }
+
+      updateTabs();
+    }
+
+    // --- ОНОВЛЕННЯ ТАБІВ ---
+    function updateTabs() {
+      const container = document.getElementById('tabs-container');
+      
+      if (currentRole === 'cleaner') {
+        container.innerHTML = `
+          <button onclick="switchTab('requests')" class="tab-btn py-3 px-2 border-b-2 flex items-center gap-2 whitespace-nowrap transition ${currentTab === 'requests' ? 'border-teal-500 text-teal-600 dark:text-teal-400 font-bold' : 'border-transparent text-slate-500 hover:text-slate-800'}">
+            <i data-lucide="search" class="w-4 h-4"></i> Пошук замовлень
+          </button>
+          <button onclick="switchTab('calculator')" class="tab-btn py-3 px-2 border-b-2 flex items-center gap-2 whitespace-nowrap transition ${currentTab === 'calculator' ? 'border-teal-500 text-teal-600 dark:text-teal-400 font-bold' : 'border-transparent text-slate-500 hover:text-slate-800'}">
+            <i data-lucide="calculator" class="w-4 h-4"></i> Smart Калькулятор
+          </button>
+          <button onclick="switchTab('profile')" class="tab-btn py-3 px-2 border-b-2 flex items-center gap-2 whitespace-nowrap transition ${currentTab === 'profile' ? 'border-teal-500 text-teal-600 dark:text-teal-400 font-bold' : 'border-transparent text-slate-500 hover:text-slate-800'}">
+            <i data-lucide="user" class="w-4 h-4"></i> Профіль та Прайс
+          </button>
+        `;
+      } else {
+        container.innerHTML = `
+          <button onclick="switchTab('create')" class="tab-btn py-3 px-2 border-b-2 flex items-center gap-2 whitespace-nowrap transition ${currentTab === 'create' ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400 font-bold' : 'border-transparent text-slate-500 hover:text-slate-800'}">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i> Створити замовлення
+          </button>
+          <button onclick="switchTab('my-orders')" class="tab-btn py-3 px-2 border-b-2 flex items-center gap-2 whitespace-nowrap transition ${currentTab === 'my-orders' ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400 font-bold' : 'border-transparent text-slate-500 hover:text-slate-800'}">
+            <i data-lucide="clipboard-list" class="w-4 h-4"></i> Мої замовлення (${myOrdersData.length})
+          </button>
+        `;
+      }
+      
+      lucide.createIcons();
+    }
+
+    function switchTab(tabId) {
+      currentTab = tabId;
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+      updateTabs();
+      
+      if (tabId === 'my-orders') {
+        renderMyOrders();
+      }
+    }
+
+    // --- РЕНДЕР СПИСКУ ЗАЯВОК (КЛІНЕР) ---
+    function renderRequestsList(data) {
+      const container = document.getElementById('requests-list');
+      document.getElementById('requests-count').innerText = data.length;
+
+      if (data.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 border-2 border-dashed rounded-2xl border-slate-300 dark:border-slate-700">
+            <p class="text-slate-400 font-medium">За вашими критеріями замовлень не знайдено</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = data.map(req => `
+        <div 
+          onclick="selectRequest('${req.id}')"
+          class="p-5 rounded-2xl border transition-all cursor-pointer hover:shadow-md ${
+            selectedRequestId === req.id 
+              ? 'border-teal-500 ring-2 ring-teal-500/20 bg-teal-50/20 dark:bg-teal-950/20' 
+              : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+          }"
+        >
+          <div class="flex items-start justify-between gap-2 mb-2">
+            <div>
+              <div class="flex items-center gap-2 mb-1 flex-wrap">
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300">
+                  ${req.typeName}
+                </span>
+                ${req.urgent ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">🔥 Терміново</span>' : ''}
+              </div>
+              <h3 class="font-bold text-base text-slate-900 dark:text-slate-100">${req.title}</h3>
+            </div>
+            <div class="text-right whitespace-nowrap">
+              <span class="text-lg font-black text-emerald-600 dark:text-emerald-400">${req.budget} ₴</span>
+            </div>
+          </div>
+
+          <p class="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 mb-3">${req.description}</p>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-700">
+            <div class="flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-teal-500"></i> ${req.city}, ${req.district}</div>
+            <div class="flex items-center gap-1"><i data-lucide="maximize" class="w-3.5 h-3.5 text-teal-500"></i> ${req.area} м² (${req.rooms} кімн.)</div>
+            <div class="flex items-center gap-1"><i data-lucide="calendar" class="w-3.5 h-3.5 text-teal-500"></i> ${req.date}</div>
+          </div>
+
+          <div class="mt-3 flex justify-between items-center pt-2">
+            <span class="text-[11px] text-slate-400">Замовник: ${req.clientName}</span>
+            <button 
+              onclick="event.stopPropagation(); applyToRequest('${req.id}')"
+              class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition shadow-sm ${
+                req.applied 
+                  ? 'bg-emerald-100 text-emerald-700 cursor-default' 
+                  : 'bg-teal-600 hover:bg-teal-700 text-white'
+              }"
+            >
+              ${req.applied ? '✓ Відгукнулися' : 'Відгукнутися'}
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    // --- ВИБІР ЗАЯВКИ ТА КАРТА ---
+    function selectRequest(id) {
+      selectedRequestId = id;
+      renderRequestsList(getFilteredRequests());
+      
+      const req = requestsData.find(r => r.id === id);
+      if (!req) return;
+
+      const card = document.getElementById('request-detail-card');
+      card.innerHTML = `
+        <div class="space-y-4">
+          <div class="flex justify-between items-start">
+            <span class="text-xs font-bold px-2.5 py-1 bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 rounded-md">
+              ${req.typeName}
+            </span>
+            <span class="text-xl font-black text-emerald-600">${req.budget} ₴</span>
+          </div>
+
+          <h3 class="font-bold text-lg">${req.title}</h3>
+          <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${req.description}</p>
+
+          <div class="space-y-2 text-xs border-t pt-3 border-slate-100 dark:border-slate-700">
+            <div class="flex justify-between"><span class="text-slate-400">Точна адреса:</span> <span class="font-semibold">${req.address}</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Параметри:</span> <span class="font-semibold">${req.area} м² / ${req.rooms} кімнати</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Дата та час:</span> <span class="font-semibold">${req.date} о ${req.time}</span></div>
+          </div>
+
+          ${req.extras?.length ? `
+            <div class="pt-2 border-t border-slate-100 dark:border-slate-700">
+              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Додаткові послуги:</span>
+              <div class="flex flex-wrap gap-1">
+                ${req.extras.map(e => `<span class="text-[11px] bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded">+ ${e}</span>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="flex gap-2 pt-2">
+            <button 
+              onclick="applyToRequest('${req.id}')"
+              class="flex-1 py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow-md transition"
+            >
+              ${req.applied ? 'Заявку подано ✓' : 'Відгукнутися зараз'}
+            </button>
+            <button 
+              onclick="openChat('${req.clientName}')"
+              class="p-2.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 rounded-xl text-slate-700 dark:text-slate-200"
+              title="Написати замовнику"
+            >
+              <i data-lucide="message-square" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      `;
+      lucide.createIcons();
+    }
+
+    function renderMapPins(data) {
+      const map = document.getElementById('map-simulator');
+      map.innerHTML = '<div class="absolute inset-0 opacity-30 bg-[radial-gradient(#14b8a6_1px,transparent_1px)] [background-size:16px_16px]"></div>';
+
+      data.forEach(req => {
+        const pin = document.createElement('button');
+        pin.className = `absolute transform -translate-x-1/2 -translate-y-1/2 p-2 rounded-full transition-all shadow-lg ${
+          selectedRequestId === req.id ? 'bg-rose-500 text-white scale-125 z-10 ring-4 ring-rose-300' : 'bg-teal-600 text-white hover:scale-110'
+        }`;
+        pin.style.top = `${req.lat}%`;
+        pin.style.left = `${req.lng}%`;
+        pin.title = req.title;
+        pin.onclick = () => selectRequest(req.id);
+        pin.innerHTML = '<i data-lucide="map-pin" class="w-3.5 h-3.5"></i>';
+        map.appendChild(pin);
+      });
+      lucide.createIcons();
+    }
+
+    // --- ФІЛЬТРАЦІЯ ---
+    function getFilteredRequests() {
+      const search = document.getElementById('search-input').value.toLowerCase();
+      const city = document.getElementById('filter-city').value;
+      const type = document.getElementById('filter-type').value;
+      const minPrice = Number(document.getElementById('filter-min-price').value) || 0;
+      const urgent = document.getElementById('filter-urgent').checked;
+
+      return requestsData.filter(r => {
+        if (city !== 'all' && r.city !== city) return false;
+        if (type !== 'all' && r.type !== type) return false;
+        if (r.budget < minPrice) return false;
+        if (urgent && !r.urgent) return false;
+        if (search && !r.title.toLowerCase().includes(search) && !r.description.toLowerCase().includes(search)) return false;
+        return true;
+      });
+    }
+
+    function applyFilters() {
+      const filtered = getFilteredRequests();
+      renderRequestsList(filtered);
+      renderMapPins(filtered);
+    }
+
+    function applyToRequest(id) {
+      const req = requestsData.find(r => r.id === id);
+      if (req) {
+        req.applied = true;
+        showToast('Ваш відгук успішно відправлено замовнику!');
+        renderRequestsList(getFilteredRequests());
+        selectRequest(id);
+      }
+    }
+
+    // --- SMART КАЛЬКУЛЯТОР LOGIC ---
+    let calcType = 'general';
+
+    function setCalcType(type) {
+      calcType = type;
+      document.querySelectorAll('.calc-type-btn').forEach(btn => {
+        btn.className = "calc-type-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700";
+      });
+      document.getElementById(`calc-type-${type}`).className = "calc-type-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-teal-600 text-white border-teal-600 shadow-sm";
+      updateCalculator();
+    }
+
+    function updateCalculator() {
+      const area = Number(document.getElementById('calc-area-input').value);
+      document.getElementById('calc-area-val').innerText = `${area} м²`;
+
+      const windows = Number(document.getElementById('calc-windows').value) || 0;
+      const dirt = Number(document.getElementById('calc-dirt').value) || 1;
+
+      const fridge = document.getElementById('calc-fridge').checked ? 350 : 0;
+      const oven = document.getElementById('calc-oven').checked ? 250 : 0;
+      const balcony = document.getElementById('calc-balcony').checked ? 400 : 0;
+      const dishes = document.getElementById('calc-dishes').checked ? 200 : 0;
+
+      let baseRate = 50; // грн/м2
+      if (calcType === 'maintenance') baseRate = 30;
+      if (calcType === 'repair') baseRate = 75;
+      if (calcType === 'office') baseRate = 25;
+
+      let totalPrice = (area * baseRate * dirt) + (windows * 130) + fridge + oven + balcony + dishes;
+      let totalHours = (area / 22) * (calcType === 'repair' ? 1.4 : 1);
+
+      document.getElementById('calc-res-price').innerText = `${Math.round(totalPrice)} ₴`;
+      document.getElementById('calc-res-time').innerText = `${(Math.round(totalHours * 10) / 10)} год`;
+      document.getElementById('calc-res-team').innerText = area > 110 || calcType === 'repair' ? '2-3 особи' : '1 особа';
+    }
+
+    // --- ПРОФІЛЬ ---
+    function saveProfile() {
+      const name = document.getElementById('prof-name-input').value;
+      const title = document.getElementById('prof-title-input').value;
+      
+      document.getElementById('prof-name-display').innerText = name;
+      document.getElementById('prof-title-display').innerText = title;
+      showToast('Дані профілю успішно оновлено!');
+    }
+
+    // --- WIZARD СТВОРЕННЯ ЗАЯВКИ ---
+    function goToStep(step) {
+      currentWizardStep = step;
+      document.querySelectorAll('.wizard-step').forEach(s => s.classList.add('hidden'));
+      document.getElementById(`wizard-step-${step}`).classList.remove('hidden');
+
+      // Оновлення індикаторів
+      for (let i = 1; i <= 4; i++) {
+        const dot = document.getElementById(`step-dot-${i}`);
+        if (i <= step) {
+          dot.className = "step-dot flex items-center justify-center w-8 h-8 rounded-full font-bold text-xs bg-emerald-600 text-white shadow-md";
+        } else {
+          dot.className = "step-dot flex items-center justify-center w-8 h-8 rounded-full font-bold text-xs bg-slate-200 dark:bg-slate-700 text-slate-500";
+        }
+      }
+
+      if (step === 4) {
+        recalcWizardPrice();
+      }
+    }
+
+    function setWizardType(type) {
+      wizardSelectedType = type;
+      document.querySelectorAll('.wiz-type-card').forEach(c => {
+        c.className = "wiz-type-card p-3 rounded-xl border cursor-pointer transition border-slate-200 dark:border-slate-700";
+      });
+      document.getElementById(`wiz-type-${type}`).className = "wiz-type-card p-3 rounded-xl border cursor-pointer transition border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20";
+    }
+
+    function recalcWizardPrice() {
+      const area = Number(document.getElementById('wiz-area').value) || 50;
+      let rate = wizardSelectedType === 'repair' ? 70 : wizardSelectedType === 'general' ? 50 : 30;
+      let price = area * rate;
+
+      document.querySelectorAll('.wiz-extra-check:checked').forEach(() => {
+        price += 350;
+      });
+
+      document.getElementById('wiz-budget').value = Math.round(price);
+
+      // Оновлення резюме
+      const summary = document.getElementById('wiz-summary');
+      summary.innerHTML = `
+        <p><strong>Тип:</strong> ${wizardSelectedType} (${area} м²)</p>
+        <p><strong>Адреса:</strong> м. ${document.getElementById('wiz-city').value}, ${document.getElementById('wiz-address').value || 'Не вказано'}</p>
+        <p><strong>Дата виконання:</strong> ${document.getElementById('wiz-date').value} о ${document.getElementById('wiz-time').value}</p>
+      `;
+    }
+
+    function handleWizardSubmit(e) {
+      e.preventDefault();
+      
+      const newOrder = {
+        id: `req-${Date.now()}`,
+        title: document.getElementById('wiz-title').value || 'Замовлення на прибирання',
+        clientName: 'Олександр (Ви)',
+        type: wizardSelectedType,
+        typeName: wizardSelectedType === 'general' ? 'Генеральне' : wizardSelectedType === 'repair' ? 'Після ремонту' : 'Підтримуюче',
+        area: Number(document.getElementById('wiz-area').value),
+        rooms: Number(document.getElementById('wiz-rooms').value),
+        city: document.getElementById('wiz-city').value,
+        district: document.getElementById('wiz-district').value || 'Центр',
+        address: document.getElementById('wiz-address').value,
+        date: document.getElementById('wiz-date').value,
+        time: document.getElementById('wiz-time').value,
+        budget: Number(document.getElementById('wiz-budget').value),
+        paymentMethod: document.getElementById('wiz-payment').value,
+        platformCommissionRate: 0.10,
+        platformCommission: Math.round(Number(document.getElementById('wiz-budget').value) * 0.10),
+        urgent: document.getElementById('wiz-urgent').checked,
+        description: document.getElementById('wiz-desc').value || 'Без додаткових коментарів.',
+        lat: Math.floor(Math.random() * 60) + 20,
+        lng: Math.floor(Math.random() * 60) + 20,
+        applied: false
+      };
+
+      requestsData.unshift(newOrder);
+      myOrdersData.unshift(newOrder);
+
+      showToast('Заявку успішно опубліковано! Клінери вже бачать її.');
+      switchTab('my-orders');
+      goToStep(1);
+    }
+
+    // --- РЕНДЕР МОЇХ ЗАМОВЛЕНЬ ---
+    function renderMyOrders() {
+      const container = document.getElementById('my-orders-list');
+      
+      if (myOrdersData.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 border-2 border-dashed rounded-2xl border-slate-300 dark:border-slate-700">
+            <p class="text-slate-400 font-medium">У вас поки немає активних замовлень</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = myOrdersData.map(ord => `
+        <div class="p-5 rounded-2xl border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 shadow-sm space-y-3">
+          <div class="flex justify-between items-start">
+            <div>
+              <span class="text-[10px] font-bold px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full">Шукаємо виконавця</span>
+              <h3 class="font-bold text-base mt-1">${ord.title}</h3>
+            </div>
+            <span class="text-lg font-black text-emerald-600">${ord.budget} ₴</span>
+          </div>
+
+          <div class="text-xs text-slate-500 space-y-1">
+            <p>📍 ${ord.city}, ${ord.address}</p>
+            <p>📅 ${ord.date} о ${ord.time} | 📐 ${ord.area} м²</p>
+          </div>
+
+          <div class="flex justify-between items-center pt-2 border-t border-slate-100 dark:border-slate-700">
+            <span class="text-xs text-teal-600 font-semibold">Відгукнулося клінерів: 1</span>
+            <button onclick="openChat('Анна Ковальчук')" class="px-3 py-1.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 rounded-xl text-xs font-bold">
+              Чат з клінером
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // --- ЧАТ СИМУЛЯТОР ---
+    function openChat(name) {
+      document.getElementById('chat-target-name').innerText = `Чат: ${name}`;
+      document.getElementById('chat-modal').classList.remove('hidden');
+      renderChatMessages();
+    }
+
+    function closeChat() {
+      document.getElementById('chat-modal').classList.add('hidden');
+    }
+
+    function renderChatMessages() {
+      const container = document.getElementById('chat-messages');
+      container.innerHTML = chatMessagesList.map(m => `
+        <div class="flex ${m.sender === 'me' ? 'justify-end' : 'justify-start'}">
+          <div class="max-w-[80%] p-2.5 rounded-xl ${m.sender === 'me' ? 'bg-teal-600 text-white rounded-br-none' : 'bg-slate-100 dark:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-bl-none'}">
+            <p>${m.text}</p>
+            <span class="text-[9px] opacity-70 block text-right mt-1">${m.time}</span>
+          </div>
+        </div>
+      `).join('');
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function sendChatMessage() {
+      const input = document.getElementById('chat-input');
+      const val = input.value.trim();
+      if (!val) return;
+
+      const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      chatMessagesList.push({ sender: 'me', text: val, time: now });
+      input.value = '';
+      renderChatMessages();
+
+      // Авто-відповідь симулятора
+      setTimeout(() => {
+        chatMessagesList.push({ sender: 'them', text: 'Дякую! Перегляну деталі замовлення і дам відповідь впродовж 10 хвилин.', time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+        renderChatMessages();
+      }, 1500);
+    }
+    // Локальне збереження демо-замовлень на цьому пристрої.
+    try {
+      const saved = JSON.parse(localStorage.getItem('artclean-orders') || '[]');
+      if (Array.isArray(saved) && saved.length) {
+        const savedIds = new Set(saved.map(x => x.id));
+        requestsData = [...saved, ...requestsData.filter(x => !savedIds.has(x.id))];
+      }
+    } catch (e) {}
+    const originalSubmit = handleWizardSubmit;
+    handleWizardSubmit = function(e) {
+      originalSubmit(e);
+      try {
+        const created = requestsData[0];
+        if (created) localStorage.setItem('artclean-orders', JSON.stringify(requestsData.slice(0, 100)));
+      } catch (err) {}
+    };
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+    }
+  </script>
+</body>
+</html>
