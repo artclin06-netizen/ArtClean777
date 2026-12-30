@@ -23,7 +23,7 @@
         <input id="auth-phone" type="tel" placeholder="Телефон" maxlength="30" class="w-full p-3 rounded-xl border text-sm text-slate-800">
         <select id="auth-role" class="w-full p-3 rounded-xl border text-sm text-slate-800"><option value="client">Я клієнт</option><option value="cleaner">Я клінер</option></select>
       </div>
-      <input id="auth-email" type="email" required placeholder="Email" class="w-full p-3 rounded-xl border text-sm text-slate-800">
+      <input id="auth-email" type="text" required autocapitalize="none" autocomplete="username" placeholder="Email або номер телефону" class="w-full p-3 rounded-xl border text-sm text-slate-800">
       <input id="auth-pass" type="password" required minlength="8" placeholder="Пароль (від 8 символів)" class="w-full p-3 rounded-xl border text-sm text-slate-800">
       <p id="auth-error" class="text-xs text-rose-500"></p>
       <button id="auth-submit" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm"></button>
@@ -46,6 +46,15 @@
   const openAuth = () => { mode(false); $('auth-modal').classList.remove('hidden'); };
   const closeAuth = () => $('auth-modal').classList.add('hidden');
 
+  // Вхід за номером без SMS: номер перетворюється на технічну адресу. Номер не перевіряється.
+  function parseLogin(value) {
+    if (value.includes('@')) return { email: value };
+    if (!/^\+?[\d\s()-]+$/.test(value)) return null;
+    let d = value.replace(/\D/g, '');
+    if (d.length === 10 && d.startsWith('0')) d = '38' + d;
+    return /^380\d{9}$/.test(d) ? { email: `tel${d}@artclin06-netizen.github.io`, phone: '+' + d } : null;
+  }
+
   $('auth-btn').onclick = async () => {
     if (!user) return openAuth();
     if (confirm('Вийти з акаунта?')) await db.auth.signOut();
@@ -55,9 +64,11 @@
   $('auth-form').onsubmit = async e => {
     e.preventDefault();
     if (!db) return ($('auth-error').textContent = 'Немає з’єднання з базою. Перевірте інтернет.');
-    const email = $('auth-email').value.trim(), password = $('auth-pass').value;
+    const login = parseLogin($('auth-email').value.trim()), password = $('auth-pass').value;
+    if (!login) return ($('auth-error').textContent = 'Введіть email або номер у форматі 0XXXXXXXXX чи +380XXXXXXXXX.');
+    const email = login.email;
     const { data, error } = signup
-      ? await db.auth.signUp({ email, password, options: { data: { name: $('auth-name').value.trim(), phone: $('auth-phone').value.trim(), role: $('auth-role').value } } })
+      ? await db.auth.signUp({ email, password, options: { data: { name: $('auth-name').value.trim(), phone: login.phone || $('auth-phone').value.trim(), role: $('auth-role').value } } })
       : await db.auth.signInWithPassword({ email, password });
     if (error) return ($('auth-error').textContent = 'Помилка: ' + error.message);
     if (!data.session) return ($('auth-error').textContent = 'Перевірте пошту й підтвердьте реєстрацію, потім увійдіть.');
