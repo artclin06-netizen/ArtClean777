@@ -223,7 +223,7 @@
       extras.length && 'Послуги: ' + extras.join(', '), $('wiz-pets').checked && 'Є тварини',
       'Оплата: ' + (v('wiz-payment') === 'card' ? 'карткою' : 'готівкою'), v('wiz-desc')].filter(Boolean).join('. ').slice(0, 2000);
     busy = true;
-    const { error } = await db.rpc('create_order', {
+    const { data: newId, error } = await db.rpc('create_order', {
       p_kind: TYPES[wizardSelectedType], p_city: v('wiz-city'), p_rooms: `${parseInt(v('wiz-rooms'), 10)} кімн., ${parseInt(v('wiz-area'), 10)} м²`,
       p_budget: Math.round(Number(v('wiz-budget'))), p_at: new Date(v('wiz-date') + 'T' + v('wiz-time')).toISOString(),
       p_lat: null, p_lng: null, p_address: v('wiz-address'), p_comment: comment
@@ -231,6 +231,9 @@
     busy = false;
     if (error) return showToast('Не вдалося: ' + error.message);
     showToast('Замовлення опубліковано!');
+    const files = [...$('wiz-photos').files];
+    $('wiz-photos').value = '';
+    if (files.length) uploadPhotos(String(newId), 'room', files);
     await load(); switchTab('my-orders'); goToStep(1);
   };
 
@@ -242,10 +245,12 @@
         <h3 class="font-bold">${r.title}</h3>
         <p class="text-xs text-slate-500">📍 ${r.city}, ${r.address}<br>📅 ${r.date} ${r.time}</p>
         ${r.cleanerName ? `<p class="text-xs">Клінер: ${r.cleanerName}</p>` : ''}
+        ${r.status === 'cancelled' ? '' : photoBox(r, ['open', 'accepted'].includes(r.status) ? ['room'] : [])}
         ${applicantsHtml(r)}${reviewHtml(r)}
         <div class="flex flex-wrap gap-2"><button onclick="repeatOrder('${r.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white">Замовити ще раз</button>${r.status === 'accepted' ? btn(r, 'done', 'Виконано') : ''}${['open', 'accepted'].includes(r.status) ? btn(r, 'cancel', 'Скасувати') : ''}</div>
       </div>`).join('')
       : `<p class="text-center py-12 text-slate-400">${user ? 'У вас поки немає замовлень' : 'Увійдіть, щоб бачити свої замовлення'}</p>`;
+    if (user) fillPhotos();
   };
 
   openChat = () => showToast('Чат ще не підключений.');
@@ -273,7 +278,9 @@
         <h3 class="font-bold">${r.title}</h3>
         <p class="text-xs text-slate-500">📍 ${r.city}, ${r.address}<br>📅 ${r.date} ${r.time}<br>👤 ${r.clientName}</p>
         <p class="text-xs">${r.description}</p>
+        ${photoBox(r, ['before', 'after'])}
       </div>`).join('') : '<p class="text-center py-12 text-slate-400">Прийнятих замовлень поки немає</p>';
+    fillPhotos();
   }
 
   function renderProfile() {
@@ -327,6 +334,84 @@
     switchTab('create');
     goToStep(3);
     showToast('Оберіть нову дату й перевірте деталі');
+  };
+
+  // --- Фото приміщення та «до і після» ---
+  const KINDS = { room: 'Приміщення', before: 'До', after: 'Після' };
+  const photoCache = {};
+  let photoTarget = null;
+  document.body.insertAdjacentHTML('beforeend', '<input id="photo-input" type="file" accept="image/*" multiple style="display:none">');
+  $('wiz-desc').parentElement.insertAdjacentHTML('afterend',
+    '<div><label class="block text-xs font-bold text-slate-500 mb-1">Фото приміщення (до 5)</label><input id="wiz-photos" type="file" accept="image/*" multiple class="w-full text-xs"><p class="text-[11px] text-slate-500 mt-1">Їх бачать перевірені клінери. Не фотографуйте людей, документи та цінні речі.</p></div>');
+
+  // Зменшуємо фото перед відправкою; заодно прибираються дані про місце зйомки
+  async function shrink(file) {
+    const img = await createImageBitmap(file);
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return new Promise((ok, fail) => c.toBlob(b => b ? ok(b) : fail(new Error('Не вдалося обробити фото')), 'image/jpeg', 0.8));
+  }
+
+  async function uploadPhotos(orderId, kind, files) {
+    let failed = 0;
+    for (const file of [...files].slice(0, 5)) {
+      try {
+        const name = `${orderId}/${kind}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+        const { error } = await db.storage.from('order-photos').upload(name, await shrink(file), { contentType: 'image/jpeg' });
+        if (error) failed++;
+      } catch (e) { failed++; }
+    }
+    delete photoCache[orderId];
+    showToast(failed ? `Не вдалося завантажити фото: ${failed}` : 'Фото додано');
+    fillPhotos();
+  }
+
+  window.addPhotos = (id, kind) => { photoTarget = { id, kind }; $('photo-input').value = ''; $('photo-input').click(); };
+  $('photo-input').onchange = e => {
+    if (!photoTarget || !e.target.files.length) return;
+    showToast('Завантажуємо фото…');
+    uploadPhotos(photoTarget.id, photoTarget.kind, e.target.files);
+  };
+
+  async function getPhotos(id) {
+    if (photoCache[id] && Date.now() - photoCache[id].at < 600000) return photoCache[id].items;
+    const items = [];
+    for (const kind of Object.keys(KINDS)) {
+      const { data, error } = await db.storage.from('order-photos').list(`${id}/${kind}`);
+      if (error) throw error;
+      if (!data?.length) continue;
+      const signed = await db.storage.from('order-photos').createSignedUrls(data.map(f => `${id}/${kind}/${f.name}`), 3600);
+      if (signed.error) throw signed.error;
+      signed.data.forEach(x => x.signedUrl && items.push({ kind, url: x.signedUrl }));
+    }
+    photoCache[id] = { at: Date.now(), items };
+    return items;
+  }
+
+  const photoBox = (r, kinds) => `<div class="photos space-y-2" data-order="${r.id}" data-add="${kinds.join(',')}"></div>`;
+
+  async function fillPhotos() {
+    for (const box of document.querySelectorAll('.photos')) {
+      let items;
+      try { items = await getPhotos(box.dataset.order); } catch (e) { continue; }
+      const add = box.dataset.add.split(',').filter(Boolean);
+      box.innerHTML = Object.keys(KINDS).map(kind => {
+        const list = items.filter(x => x.kind === kind);
+        if (!list.length) return '';
+        return `<p class="text-[11px] font-bold text-slate-400">${KINDS[kind]}</p><div class="flex gap-2 overflow-x-auto">${list.map(x =>
+          `<a href="${esc(x.url)}" target="_blank" rel="noopener" class="shrink-0"><img src="${esc(x.url)}" alt="${KINDS[kind]}" style="width:80px;height:80px;object-fit:cover;border-radius:12px"></a>`).join('')}</div>`;
+      }).join('') + (add.length ? `<div class="flex flex-wrap gap-2">${add.map(kind =>
+        `<button onclick="event.stopPropagation();addPhotos('${box.dataset.order}','${kind}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-teal-500 text-teal-600">📷 ${kind === 'room' ? 'Додати фото' : 'Фото «' + KINDS[kind] + '»'}</button>`).join('')}</div>` : '');
+    }
+  }
+
+  const baseSelect = selectRequest;
+  selectRequest = id => {
+    baseSelect(id);
+    const r = requestsData.find(x => x.id === id);
+    if (r) { $('request-detail-card').insertAdjacentHTML('beforeend', photoBox(r, [])); fillPhotos(); }
   };
 
   window.addEventListener('load', () => {
