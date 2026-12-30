@@ -154,6 +154,7 @@
       selectedRequestId = null;
       $('request-detail-card').innerHTML = '<p class="text-xs text-center text-slate-400 py-8">Оберіть замовлення зі списку або на карті</p>';
     }
+    loadNotes(true);
     applyFilters(); updateTabs(); if (!$('my-orders-list').contains(document.activeElement)) renderMyOrders(); renderWork(); renderProfile();
     if (selectedRequestId) selectRequest(selectedRequestId);
   }
@@ -243,17 +244,90 @@
       <div class="p-5 rounded-2xl border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 space-y-2">
         <div class="flex justify-between gap-2"><span class="text-xs font-bold text-emerald-600">${STATUS[r.status]}</span><span class="font-black">${r.budget} ₴</span></div>
         <h3 class="font-bold">${r.title}</h3>
-        <p class="text-xs text-slate-500">📍 ${r.city}, ${r.address}<br>📅 ${r.date} ${r.time}</p>
+        <p class="text-xs text-slate-500">№${r.id} · 📍 ${r.city}, ${r.address}<br>📅 ${r.date} ${r.time}</p>
         ${r.cleanerName ? `<p class="text-xs">Клінер: ${r.cleanerName}</p>` : ''}
         ${r.status === 'cancelled' ? '' : photoBox(r, ['open', 'accepted'].includes(r.status) ? ['room'] : [])}
         ${applicantsHtml(r)}${reviewHtml(r)}
-        <div class="flex flex-wrap gap-2"><button onclick="repeatOrder('${r.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white">Замовити ще раз</button>${r.status === 'accepted' ? btn(r, 'done', 'Виконано') : ''}${['open', 'accepted'].includes(r.status) ? btn(r, 'cancel', 'Скасувати') : ''}</div>
+        <div class="flex flex-wrap gap-2">${chatButton(r)}<button onclick="repeatOrder('${r.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white">Замовити ще раз</button>${r.status === 'accepted' ? btn(r, 'done', 'Виконано') : ''}${['open', 'accepted'].includes(r.status) ? btn(r, 'cancel', 'Скасувати') : ''}</div>
       </div>`).join('')
       : `<p class="text-center py-12 text-slate-400">${user ? 'У вас поки немає замовлень' : 'Увійдіть, щоб бачити свої замовлення'}</p>`;
     if (user) fillPhotos();
   };
 
-  openChat = () => showToast('Чат ще не підключений.');
+  // --- Чат між клієнтом і обраним клінером ---
+  let chatOrder = null, chatTimer = null, chatShown = '';
+  openChat = () => showToast('Чат доступний після того, як клієнт обере клінера.');
+
+  async function loadChat() {
+    const id = chatOrder;
+    if (!id || !user) return;
+    const { data, error } = await db.from('messages').select('id,sender_id,body,created_at').eq('order_id', Number(id)).order('id', { ascending: false }).limit(100);
+    if (id !== chatOrder || error) return;
+    const stamp = id + ':' + (data[0]?.id || 0);
+    if (stamp === chatShown) return;
+    chatShown = stamp;
+    const box = $('chat-messages');
+    box.innerHTML = data.length ? data.reverse().map(m => {
+      const own = m.sender_id === user.id;
+      return `<div class="flex ${own ? 'justify-end' : 'justify-start'}"><div class="max-w-[80%] p-2.5 rounded-xl ${own ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-700'}">
+        <p style="overflow-wrap:anywhere">${esc(m.body)}</p><span class="text-[9px] opacity-70 block text-right">${new Date(m.created_at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}</span></div></div>`;
+    }).join('') : '<p class="text-center text-slate-400 py-8">Напишіть перше повідомлення</p>';
+    box.scrollTop = box.scrollHeight;
+  }
+
+  window.openOrderChat = id => {
+    closeChat();
+    chatOrder = id;
+    $('chat-messages').innerHTML = '';
+    $('chat-target-name').textContent = 'Чат замовлення';
+    $('chat-modal').classList.remove('hidden');
+    loadChat();
+    chatTimer = setInterval(() => { if (!document.hidden) loadChat(); }, 5000);
+  };
+  closeChat = () => {
+    clearInterval(chatTimer);
+    chatOrder = null; chatShown = '';
+    $('chat-input').value = '';
+    $('chat-modal').classList.add('hidden');
+  };
+  sendChatMessage = async () => {
+    const body = $('chat-input').value.trim();
+    if (!body || !chatOrder) return;
+    $('chat-input').value = '';
+    const { error } = await db.from('messages').insert({ order_id: Number(chatOrder), body: body.slice(0, 2000) });
+    if (error) { $('chat-input').value = body; return showToast('Не вдалося надіслати'); }
+    loadChat();
+  };
+  const chatButton = r => ['accepted', 'done'].includes(r.status)
+    ? `<button onclick="openOrderChat('${r.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-600 text-white">💬 Чат</button>` : '';
+
+  // --- Сповіщення ---
+  let notes = [];
+  $('auth-btn').insertAdjacentHTML('beforebegin', '<button id="bell" type="button" class="relative p-2 text-lg" style="display:none" aria-label="Сповіщення">🔔<span id="bell-count" style="position:absolute;top:0;right:0;min-width:16px;border-radius:8px;background:#e11d48;color:#fff;font-size:10px;font-weight:700"></span></button>');
+  document.body.insertAdjacentHTML('beforeend', `<div id="notes" style="display:none;position:fixed;top:70px;left:12px;right:12px;max-width:420px;margin-left:auto;max-height:60vh;overflow-y:auto;z-index:1000" class="p-3 rounded-2xl shadow-2xl border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700"></div>`);
+
+  async function loadNotes(announce) {
+    $('bell').style.display = user ? '' : 'none';
+    if (!user) { notes = []; $('notes').style.display = 'none'; return; }
+    const { data, error } = await db.from('notifications').select('id,order_id,body,read,created_at').order('id', { ascending: false }).limit(30);
+    if (error) return;
+    if (announce && notes.length && data[0] && data[0].id > notes[0].id) showToast(data[0].body);
+    notes = data;
+    $('bell-count').textContent = notes.filter(n => !n.read).length || '';
+  }
+
+  $('bell').onclick = async () => {
+    const panel = $('notes');
+    if (panel.style.display !== 'none') { panel.style.display = 'none'; return; }
+    await loadNotes();
+    panel.innerHTML = notes.length ? notes.map(n => `<div class="py-2 border-b border-slate-100 text-xs ${n.read ? 'text-slate-400' : 'font-bold'}">${esc(n.body)}<br><span class="font-normal text-slate-400">Замовлення №${Number(n.order_id)} · ${new Date(n.created_at).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></div>`).join('')
+      : '<p class="text-xs text-slate-400 text-center py-4">Сповіщень поки немає</p>';
+    panel.style.display = 'block';
+    if (notes.some(n => !n.read)) {
+      await db.from('notifications').update({ read: true }).eq('read', false).lte('id', notes[0].id);
+      $('bell-count').textContent = '';
+    }
+  };
 
   // --- Окремі сторінки клієнта та клінера ---
   const roleSwitch = $('role-cleaner-btn').parentElement;
@@ -279,6 +353,8 @@
         <p class="text-xs text-slate-500">📍 ${r.city}, ${r.address}<br>📅 ${r.date} ${r.time}<br>👤 ${r.clientName}</p>
         <p class="text-xs">${r.description}</p>
         ${photoBox(r, ['before', 'after'])}
+        <p class="text-xs text-slate-400">Замовлення №${r.id}</p>
+        ${chatButton(r)}
       </div>`).join('') : '<p class="text-center py-12 text-slate-400">Прийнятих замовлень поки немає</p>';
     fillPhotos();
   }
@@ -420,7 +496,10 @@
     db = window.supabase.createClient(URL_, KEY);
     db.auth.onAuthStateChange((event, session) => {
       if (event === 'TOKEN_REFRESHED') return;
-      user = session?.user || null;
+      const next = session?.user || null;
+      if (user?.id !== next?.id) { closeChat(); notes = []; $('notes').style.display = 'none'; $('bell-count').textContent = ''; }
+      user = next;
+      $('bell').style.display = user ? '' : 'none';
       $('auth-btn').textContent = user ? 'Вийти' : 'Увійти';
       welcome(!user);
       setTimeout(async () => {
