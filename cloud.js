@@ -13,6 +13,8 @@
   const TYPES = { general: 'Генеральне', maintenance: 'Підтримуюче', repair: 'Після ремонту', office: 'Офіс' };
   const STATUS = { open: 'Шукаємо виконавця', accepted: 'Прийнято клінером', done: 'Виконано', cancelled: 'Скасовано' };
   let db = null, user = null, profile = null, signup = false, busy = false, roleSetFor = null, myWork = [];
+  let applicants = {}, myReviews = {}, gotReviews = [];
+  const drafts = {};
 
   document.body.insertAdjacentHTML('beforeend', `
   <div id="auth-modal" class="hidden" style="position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.6);padding:16px;overflow-y:auto">
@@ -123,45 +125,93 @@
   async function load() {
     let list = [], mine = [];
     if (user) {
-      const [o, d, p] = await Promise.all([
+      const [o, d, p, a, rv] = await Promise.all([
         db.from('orders').select('*').order('created_at', { ascending: false }),
         db.from('order_details').select('order_id,address,comment'),
-        db.from('profiles').select('id,name,phone,role,verified')
+        db.from('profiles').select('id,name,phone,role,verified'),
+        db.from('applications').select('order_id'),
+        db.from('reviews').select('order_id,client_id,cleaner_id,rating,body').order('created_at', { ascending: false })
       ]);
-      const error = o.error || d.error || p.error;
+      const error = o.error || d.error || p.error || a.error || rv.error;
       if (error) { showToast('Не вдалося завантажити дані: ' + error.message); return; }
       profile = p.data.find(x => x.id === user.id) || null;
       const names = Object.fromEntries(p.data.map(x => [x.id, [x.name, x.phone].filter(Boolean).join(', ')]));
       const details = Object.fromEntries(d.data.map(x => [x.order_id, x]));
       const all = o.data.map(x => toRequest(x, details[x.id], names));
       mine = all.filter(r => r.mine);
+      const appliedIds = new Set(a.data.map(x => String(x.order_id)));
+      all.forEach(r => { if (r.status === 'open') r.applied = appliedIds.has(r.id); });
+      myReviews = Object.fromEntries(rv.data.filter(x => x.client_id === user.id).map(x => [String(x.order_id), x]));
+      gotReviews = rv.data.filter(x => x.cleaner_id === user.id);
+      const open = mine.filter(r => r.status === 'open');
+      const found = await Promise.all(open.map(r => db.rpc('order_applicants', { p_id: Number(r.id) })));
+      applicants = Object.fromEntries(open.map((r, i) => [r.id, found[i].data || []]));
       list = all.filter(r => !r.mine && r.status === 'open');
       myWork = all.filter(r => r.taken && r.status !== 'cancelled');
-    } else { profile = null; myWork = []; }
+    } else { profile = null; myWork = []; applicants = {}; myReviews = {}; gotReviews = []; }
     requestsData = list; myOrdersData = mine;
     if (!list.some(r => r.id === selectedRequestId)) {
       selectedRequestId = null;
       $('request-detail-card').innerHTML = '<p class="text-xs text-center text-slate-400 py-8">Оберіть замовлення зі списку або на карті</p>';
     }
-    applyFilters(); updateTabs(); renderMyOrders(); renderWork(); renderProfile();
+    applyFilters(); updateTabs(); if (!$('my-orders-list').contains(document.activeElement)) renderMyOrders(); renderWork(); renderProfile();
     if (selectedRequestId) selectRequest(selectedRequestId);
   }
 
-  async function act(id, action) {
+  async function call(fn, args, done) {
     if (!user) return openAuth();
     if (busy) return;
     busy = true;
-    const { error } = await db.rpc('set_order', { p_id: Number(id), p_action: action });
+    const { error } = await db.rpc(fn, args);
     busy = false;
-    showToast(error ? error.message : 'Готово');
+    showToast(error ? error.message : done);
     await load();
+    return !error;
   }
-  window.orderAction = act;
+  window.orderAction = (id, action) => call('set_order', { p_id: Number(id), p_action: action }, 'Готово');
+  window.chooseCleaner = (id, cleaner) => {
+    if (confirm('Обрати цього клінера? Він побачить адресу та ваші контакти.'))
+      call('choose_cleaner', { p_id: Number(id), p_cleaner: cleaner }, 'Клінера обрано');
+  };
+  window.draftReview = (id, key, value) => { (drafts[id] ||= {})[key] = value; };
+  window.sendReview = id => {
+    const draft = drafts[id] || {};
+    if (!draft.rating) return showToast('Оберіть оцінку');
+    call('leave_review', { p_id: Number(id), p_rating: Number(draft.rating), p_body: (draft.body || '').trim() }, 'Дякуємо за відгук!');
+  };
 
   applyToRequest = id => {
     const r = requestsData.find(x => x.id === id);
-    if (r && r.status === 'open') act(id, 'accept');
+    if (r && r.status === 'open' && !r.applied) call('apply_order', { p_id: Number(id) }, 'Відгук надіслано. Клієнт обере виконавця.');
   };
+
+  const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+
+  function applicantsHtml(r) {
+    if (r.status !== 'open') return '';
+    const list = applicants[r.id] || [];
+    if (!list.length) return '<p class="text-xs text-slate-400">Поки що ніхто не відгукнувся</p>';
+    return '<p class="text-xs font-bold">Оберіть клінера:</p>' + list.map(c => `
+      <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 flex justify-between items-center gap-2">
+        <div class="text-xs"><p class="font-bold">${esc(c.name || 'Клінер')}</p>
+          <p class="text-amber-500">${c.reviews_count ? `★ ${Number(c.rating).toFixed(1)} (відгуків: ${Number(c.reviews_count)})` : 'Новий клінер, відгуків ще немає'}</p>
+          ${c.last_review ? `<p class="text-slate-500">«${esc(c.last_review)}»</p>` : ''}</div>
+        <button onclick="chooseCleaner('${r.id}','${esc(c.cleaner_id)}')" class="px-3 py-2 rounded-xl text-xs font-bold bg-teal-600 text-white">Обрати</button>
+      </div>`).join('');
+  }
+
+  function reviewHtml(r) {
+    if (r.status !== 'done') return '';
+    const done = myReviews[r.id];
+    if (done) return `<p class="text-xs text-amber-500">Ваша оцінка: ${stars(done.rating)}</p>`;
+    const d = drafts[r.id] || {};
+    return `<div class="space-y-2">
+      <select onchange="draftReview('${r.id}','rating',this.value)" class="w-full p-2 rounded-xl border text-sm text-slate-800"><option value="">Оцініть прибирання</option>
+        ${[5, 4, 3, 2, 1].map(n => `<option value="${n}" ${d.rating == n ? 'selected' : ''}>${stars(n)}</option>`).join('')}</select>
+      <textarea oninput="draftReview('${r.id}','body',this.value)" maxlength="1000" rows="2" placeholder="Ваш відгук (за бажанням)" class="w-full p-2 rounded-xl border text-sm text-slate-800">${esc(d.body)}</textarea>
+      <button onclick="sendReview('${r.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500 text-white">Надіслати відгук</button>
+    </div>`;
+  }
 
   handleWizardSubmit = async function (e) {
     e.preventDefault();
@@ -192,6 +242,7 @@
         <h3 class="font-bold">${r.title}</h3>
         <p class="text-xs text-slate-500">📍 ${r.city}, ${r.address}<br>📅 ${r.date} ${r.time}</p>
         ${r.cleanerName ? `<p class="text-xs">Клінер: ${r.cleanerName}</p>` : ''}
+        ${applicantsHtml(r)}${reviewHtml(r)}
         <div class="flex flex-wrap gap-2"><button onclick="repeatOrder('${r.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white">Замовити ще раз</button>${r.status === 'accepted' ? btn(r, 'done', 'Виконано') : ''}${['open', 'accepted'].includes(r.status) ? btn(r, 'cancel', 'Скасувати') : ''}</div>
       </div>`).join('')
       : `<p class="text-center py-12 text-slate-400">${user ? 'У вас поки немає замовлень' : 'Увійдіть, щоб бачити свої замовлення'}</p>`;
@@ -232,6 +283,8 @@
         <h2 class="text-xl font-bold">${esc(profile.name || 'Без імені')}</h2>
         <p class="text-sm text-slate-500">${esc(profile.phone || 'Телефон не вказано')}</p>
         <p class="text-sm font-semibold ${profile.verified ? 'text-emerald-600' : 'text-amber-500'}">${profile.verified ? '✓ Перевірений клінер' : 'Очікує перевірки: замовлення поки недоступні'}</p>
+        <p class="text-amber-500 font-bold">${gotReviews.length ? `★ ${(gotReviews.reduce((s, x) => s + x.rating, 0) / gotReviews.length).toFixed(1)} (відгуків: ${gotReviews.length})` : 'Відгуків ще немає'}</p>
+        ${gotReviews.filter(x => x.body).map(x => `<p class="text-xs border-t border-slate-100 pt-2">${stars(x.rating)} ${esc(x.body)}</p>`).join('')}
       </div>`;
   }
 
