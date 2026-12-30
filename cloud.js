@@ -15,7 +15,7 @@
   let db = null, user = null, profile = null, signup = false, busy = false;
 
   document.body.insertAdjacentHTML('beforeend', `
-  <div id="auth-modal" class="hidden fixed inset-0 bg-black/60 p-4 overflow-y-auto" style="z-index:2000">
+  <div id="auth-modal" class="hidden" style="position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.6);padding:16px;overflow-y:auto">
     <form id="auth-form" class="max-w-sm mx-auto my-6 p-5 rounded-2xl bg-white dark:bg-slate-800 space-y-3">
       <h2 id="auth-title" class="font-black text-lg"></h2>
       <div id="auth-extra" class="space-y-3">
@@ -34,6 +34,28 @@
 
   $('theme-icon').closest('button').insertAdjacentHTML('beforebegin',
     '<button id="auth-btn" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Увійти</button>');
+
+  // Перша сторінка для тих, хто ще не увійшов
+  const BTN = 'width:100%;padding:15px;border-radius:14px;font-size:16px;font-weight:800;cursor:pointer;';
+  document.body.insertAdjacentHTML('beforeend', `
+  <div id="welcome" style="display:none;position:fixed;inset:0;z-index:1500;overflow-y:auto;background:linear-gradient(160deg,#ecfdf5,#ccfbf1);color:#0f172a">
+    <div style="max-width:380px;margin:0 auto;padding:32px 24px;text-align:center;display:flex;flex-direction:column;gap:14px">
+      <img src="logo-artclean.png" alt="Логотип ArtClean" style="width:132px;height:132px;margin:0 auto;border-radius:32px;object-fit:cover;box-shadow:0 12px 30px rgba(13,148,136,.3)">
+      <h1 style="font-size:40px;font-weight:900;color:#0f766e;margin:0">ArtClean</h1>
+      <p style="font-size:22px;font-weight:800;margin:0">Замовляй або заробляй</p>
+      <p style="font-size:15px;line-height:1.5;color:#475569;margin:0 0 8px">Чистий дім без зайвого клопоту. Створи замовлення на прибирання або знаходь роботу клінером поруч.</p>
+      <button type="button" id="w-client" style="${BTN}border:0;background:#059669;color:#fff">🏠 Хочу замовити прибирання</button>
+      <button type="button" id="w-cleaner" style="${BTN}border:2px solid #0d9488;background:#fff;color:#0f766e">🧹 Хочу заробляти</button>
+      <button type="button" id="w-login" style="${BTN}border:0;background:none;color:#0f766e;font-size:14px">Вже є акаунт? Увійти</button>
+    </div>
+  </div>`);
+  const welcome = show => { $('welcome').style.display = show ? 'block' : 'none'; document.body.style.overflow = show ? 'hidden' : ''; };
+  const register = role => { mode(true); $('auth-role').value = role; $('auth-modal').classList.remove('hidden'); };
+  $('w-client').onclick = () => register('client');
+  $('w-cleaner').onclick = () => register('cleaner');
+  $('w-login').onclick = () => openAuth();
+  // Якщо сеанс уже збережений, не показуємо першу сторінку навіть на мить
+  welcome(!localStorage.getItem('sb-ifkhxzdogiwwhjpcsdji-auth-token'));
 
   function mode(isSignup) {
     signup = isSignup;
@@ -175,12 +197,13 @@
 
   window.addEventListener('load', () => {
     applyFilters();
-    if (!window.supabase) { showToast('База недоступна. Перевірте інтернет.'); return; }
+    if (!window.supabase) { welcome(false); showToast('База недоступна. Перевірте інтернет.'); return; }
     db = window.supabase.createClient(URL_, KEY);
     db.auth.onAuthStateChange((event, session) => {
       if (event === 'TOKEN_REFRESHED') return;
       user = session?.user || null;
       $('auth-btn').textContent = user ? 'Вийти' : 'Увійти';
+      welcome(!user);
       setTimeout(async () => {
         await load();
         if (event !== 'USER_UPDATED' && profile) {
