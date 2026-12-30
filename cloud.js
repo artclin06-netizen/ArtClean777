@@ -43,7 +43,7 @@
       <img src="logo-artclean.png" alt="Логотип ArtClean" style="width:132px;height:132px;margin:0 auto;border-radius:32px;object-fit:cover;box-shadow:0 12px 30px rgba(13,148,136,.3)">
       <h1 style="font-size:40px;font-weight:900;color:#0f766e;margin:0">ArtClean</h1>
       <p style="font-size:22px;font-weight:800;margin:0">Замовляй або заробляй</p>
-      <p style="font-size:15px;line-height:1.5;color:#475569;margin:0 0 8px">Чистий дім без зайвого клопоту. Створи замовлення на прибирання або знаходь роботу клінером поруч.</p>
+      <p style="font-size:15px;line-height:1.5;color:#475569;margin:0 0 8px">Створи замовлення на прибирання або знаходь роботу клінером поруч.</p>
       <button type="button" id="w-client" style="${BTN}border:0;background:#059669;color:#fff">🏠 Хочу замовити прибирання</button>
       <button type="button" id="w-cleaner" style="${BTN}border:2px solid #0d9488;background:#fff;color:#0f766e">🧹 Хочу заробляти</button>
       <button type="button" id="w-login" style="${BTN}border:0;background:none;color:#0f766e;font-size:14px">Вже є акаунт? Увійти</button>
