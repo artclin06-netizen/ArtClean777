@@ -1,0 +1,184 @@
+// Підключення ArtClean до спільної бази Supabase.
+(function () {
+  const URL_ = 'https://ifkhxzdogiwwhjpcsdji.supabase.co';
+  const KEY = 'sb_publishable_eWcjtCDyx02lbjzx3E6BWw_9SsohxBM'; // публічний ключ, доступ обмежують правила бази
+
+  // Прибираємо демо-дані: далі показуємо лише те, що є в базі
+  requestsData = [];
+  myOrdersData = [];
+  localStorage.removeItem('artclean-orders');
+
+  const $ = id => document.getElementById(id);
+  const esc = v => String(v ?? '').replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt(0) + ';');
+  const TYPES = { general: 'Генеральне', maintenance: 'Підтримуюче', repair: 'Після ремонту', office: 'Офіс' };
+  const STATUS = { open: 'Шукаємо виконавця', accepted: 'Прийнято клінером', done: 'Виконано', cancelled: 'Скасовано' };
+  let db = null, user = null, profile = null, signup = false, busy = false;
+
+  document.body.insertAdjacentHTML('beforeend', `
+  <div id="auth-modal" class="hidden fixed inset-0 bg-black/60 p-4 overflow-y-auto" style="z-index:2000">
+    <form id="auth-form" class="max-w-sm mx-auto my-6 p-5 rounded-2xl bg-white dark:bg-slate-800 space-y-3">
+      <h2 id="auth-title" class="font-black text-lg"></h2>
+      <div id="auth-extra" class="space-y-3">
+        <input id="auth-name" placeholder="Ім'я" maxlength="100" class="w-full p-3 rounded-xl border text-sm text-slate-800">
+        <input id="auth-phone" type="tel" placeholder="Телефон" maxlength="30" class="w-full p-3 rounded-xl border text-sm text-slate-800">
+        <select id="auth-role" class="w-full p-3 rounded-xl border text-sm text-slate-800"><option value="client">Я клієнт</option><option value="cleaner">Я клінер</option></select>
+      </div>
+      <input id="auth-email" type="email" required placeholder="Email" class="w-full p-3 rounded-xl border text-sm text-slate-800">
+      <input id="auth-pass" type="password" required minlength="8" placeholder="Пароль (від 8 символів)" class="w-full p-3 rounded-xl border text-sm text-slate-800">
+      <p id="auth-error" class="text-xs text-rose-500"></p>
+      <button id="auth-submit" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm"></button>
+      <button type="button" id="auth-toggle" class="w-full text-xs text-teal-600 font-semibold"></button>
+      <button type="button" id="auth-close" class="w-full text-xs text-slate-400">Закрити</button>
+    </form>
+  </div>`);
+
+  $('theme-icon').closest('button').insertAdjacentHTML('beforebegin',
+    '<button id="auth-btn" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Увійти</button>');
+
+  function mode(isSignup) {
+    signup = isSignup;
+    $('auth-title').textContent = signup ? 'Реєстрація' : 'Вхід';
+    $('auth-submit').textContent = signup ? 'Зареєструватися' : 'Увійти';
+    $('auth-toggle').textContent = signup ? 'Вже є акаунт? Увійти' : 'Немає акаунта? Зареєструватися';
+    $('auth-extra').classList.toggle('hidden', !signup);
+    $('auth-error').textContent = '';
+  }
+  const openAuth = () => { mode(false); $('auth-modal').classList.remove('hidden'); };
+  const closeAuth = () => $('auth-modal').classList.add('hidden');
+
+  $('auth-btn').onclick = async () => {
+    if (!user) return openAuth();
+    if (confirm('Вийти з акаунта?')) await db.auth.signOut();
+  };
+  $('auth-toggle').onclick = () => mode(!signup);
+  $('auth-close').onclick = closeAuth;
+  $('auth-form').onsubmit = async e => {
+    e.preventDefault();
+    if (!db) return ($('auth-error').textContent = 'Немає з’єднання з базою. Перевірте інтернет.');
+    const email = $('auth-email').value.trim(), password = $('auth-pass').value;
+    const { data, error } = signup
+      ? await db.auth.signUp({ email, password, options: { data: { name: $('auth-name').value.trim(), phone: $('auth-phone').value.trim(), role: $('auth-role').value } } })
+      : await db.auth.signInWithPassword({ email, password });
+    if (error) return ($('auth-error').textContent = 'Помилка: ' + error.message);
+    if (!data.session) return ($('auth-error').textContent = 'Перевірте пошту й підтвердьте реєстрацію, потім увійдіть.');
+    closeAuth();
+  };
+
+  function toRequest(o, d, names) {
+    const comment = d?.comment || '';
+    const rooms = o.rooms.match(/(\d+) кімн\., (\d+) м²/) || [];
+    const when = o.scheduled_at ? new Date(o.scheduled_at) : null;
+    return {
+      id: String(o.id), status: o.status, mine: o.client_id === user.id, taken: o.cleaner_id === user.id,
+      title: esc(o.kind + ', ' + o.rooms), typeName: esc(o.kind),
+      type: Object.keys(TYPES).find(k => TYPES[k] === o.kind) || 'general',
+      clientName: esc(names[o.client_id] || 'прихований до прийняття'),
+      cleanerName: esc(names[o.cleaner_id] || ''),
+      city: esc(o.city), district: '', rooms: esc(rooms[1] || o.rooms), area: esc(rooms[2] || ''),
+      budget: Number(o.budget), urgent: comment.includes('Терміново'),
+      address: esc(d?.address || 'видно після прийняття'),
+      description: esc(comment || 'Деталі видно після прийняття замовлення.'),
+      date: when ? when.toLocaleDateString('uk-UA') : '', time: when ? when.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }) : '',
+      extras: [], lat: 45 + (o.id * 7) % 11, lng: 45 + (o.id * 3) % 11,
+      applied: o.status !== 'open' && o.cleaner_id === user.id
+    };
+  }
+
+  async function load() {
+    let list = [], mine = [];
+    if (user) {
+      const [o, d, p] = await Promise.all([
+        db.from('orders').select('*').order('created_at', { ascending: false }),
+        db.from('order_details').select('order_id,address,comment'),
+        db.from('profiles').select('id,name,phone,role,verified')
+      ]);
+      const error = o.error || d.error || p.error;
+      if (error) { showToast('Не вдалося завантажити дані: ' + error.message); return; }
+      profile = p.data.find(x => x.id === user.id) || null;
+      const names = Object.fromEntries(p.data.map(x => [x.id, [x.name, x.phone].filter(Boolean).join(', ')]));
+      const details = Object.fromEntries(d.data.map(x => [x.order_id, x]));
+      const all = o.data.map(x => toRequest(x, details[x.id], names));
+      mine = all.filter(r => r.mine);
+      list = all.filter(r => !r.mine && r.status !== 'cancelled');
+    } else profile = null;
+    requestsData = list; myOrdersData = mine;
+    if (!list.some(r => r.id === selectedRequestId)) {
+      selectedRequestId = null;
+      $('request-detail-card').innerHTML = '<p class="text-xs text-center text-slate-400 py-8">Оберіть замовлення зі списку або на карті</p>';
+    }
+    applyFilters(); updateTabs(); renderMyOrders();
+    if (selectedRequestId) selectRequest(selectedRequestId);
+  }
+
+  async function act(id, action) {
+    if (!user) return openAuth();
+    if (busy) return;
+    busy = true;
+    const { error } = await db.rpc('set_order', { p_id: Number(id), p_action: action });
+    busy = false;
+    showToast(error ? error.message : 'Готово');
+    await load();
+  }
+  window.orderAction = act;
+
+  applyToRequest = id => {
+    const r = requestsData.find(x => x.id === id);
+    if (r && r.status === 'open') act(id, 'accept');
+  };
+
+  handleWizardSubmit = async function (e) {
+    e.preventDefault();
+    if (!user) return openAuth();
+    if (busy) return;
+    const v = id => $(id).value.trim();
+    const extras = [...document.querySelectorAll('.wiz-extra-check:checked')].map(x => x.value);
+    const comment = [v('wiz-title'), $('wiz-urgent').checked && 'Терміново', v('wiz-district') && 'Район: ' + v('wiz-district'),
+      extras.length && 'Послуги: ' + extras.join(', '), $('wiz-pets').checked && 'Є тварини',
+      'Оплата: ' + (v('wiz-payment') === 'card' ? 'карткою' : 'готівкою'), v('wiz-desc')].filter(Boolean).join('. ').slice(0, 2000);
+    busy = true;
+    const { error } = await db.rpc('create_order', {
+      p_kind: TYPES[wizardSelectedType], p_city: v('wiz-city'), p_rooms: `${parseInt(v('wiz-rooms'), 10)} кімн., ${parseInt(v('wiz-area'), 10)} м²`,
+      p_budget: Math.round(Number(v('wiz-budget'))), p_at: new Date(v('wiz-date') + 'T' + v('wiz-time')).toISOString(),
+      p_lat: null, p_lng: null, p_address: v('wiz-address'), p_comment: comment
+    });
+    busy = false;
+    if (error) return showToast('Не вдалося: ' + error.message);
+    showToast('Замовлення опубліковано!');
+    await load(); switchTab('my-orders'); goToStep(1);
+  };
+
+  renderMyOrders = function () {
+    const btn = (r, a, label) => `<button onclick="orderAction('${r.id}','${a}')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-700">${label}</button>`;
+    $('my-orders-list').innerHTML = myOrdersData.length ? myOrdersData.map(r => `
+      <div class="p-5 rounded-2xl border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 space-y-2">
+        <div class="flex justify-between gap-2"><span class="text-xs font-bold text-emerald-600">${STATUS[r.status]}</span><span class="font-black">${r.budget} ₴</span></div>
+        <h3 class="font-bold">${r.title}</h3>
+        <p class="text-xs text-slate-500">📍 ${r.city}, ${r.address}<br>📅 ${r.date} ${r.time}</p>
+        ${r.cleanerName ? `<p class="text-xs">Клінер: ${r.cleanerName}</p>` : ''}
+        <div class="flex gap-2">${r.status === 'accepted' ? btn(r, 'done', 'Виконано') : ''}${['open', 'accepted'].includes(r.status) ? btn(r, 'cancel', 'Скасувати') : ''}</div>
+      </div>`).join('')
+      : `<p class="text-center py-12 text-slate-400">${user ? 'У вас поки немає замовлень' : 'Увійдіть, щоб бачити свої замовлення'}</p>`;
+  };
+
+  openChat = () => showToast('Чат ще не підключений.');
+
+  window.addEventListener('load', () => {
+    applyFilters();
+    if (!window.supabase) { showToast('База недоступна. Перевірте інтернет.'); return; }
+    db = window.supabase.createClient(URL_, KEY);
+    db.auth.onAuthStateChange((event, session) => {
+      if (event === 'TOKEN_REFRESHED') return;
+      user = session?.user || null;
+      $('auth-btn').textContent = user ? 'Вийти' : 'Увійти';
+      setTimeout(async () => {
+        await load();
+        if (event !== 'USER_UPDATED' && profile) {
+          setRole(profile.role);
+          if (profile.role === 'cleaner' && !profile.verified) showToast('Акаунт клінера ще не перевірений.');
+        }
+      }, 0);
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && user) load(); });
+    setInterval(() => { if (!document.hidden && user) load(); }, 30000);
+  });
+})();
