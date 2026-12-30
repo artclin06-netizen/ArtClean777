@@ -12,7 +12,7 @@
   const esc = v => String(v ?? '').replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt(0) + ';');
   const TYPES = { general: 'Генеральне', maintenance: 'Підтримуюче', repair: 'Після ремонту', office: 'Офіс' };
   const STATUS = { open: 'Шукаємо виконавця', accepted: 'Прийнято клінером', done: 'Виконано', cancelled: 'Скасовано' };
-  let db = null, user = null, profile = null, signup = false, busy = false;
+  let db = null, user = null, profile = null, signup = false, busy = false, roleSetFor = null, myWork = [];
 
   document.body.insertAdjacentHTML('beforeend', `
   <div id="auth-modal" class="hidden" style="position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.6);padding:16px;overflow-y:auto">
@@ -89,9 +89,12 @@
     const login = parseLogin($('auth-email').value.trim()), password = $('auth-pass').value;
     if (!login) return ($('auth-error').textContent = 'Введіть email або номер у форматі 0XXXXXXXXX чи +380XXXXXXXXX.');
     const email = login.email;
+    const submit = $('auth-submit'), label = submit.textContent;
+    submit.disabled = true; submit.textContent = 'Зачекайте…'; $('auth-error').textContent = '';
     const { data, error } = signup
       ? await db.auth.signUp({ email, password, options: { data: { name: $('auth-name').value.trim(), phone: login.phone || $('auth-phone').value.trim(), role: $('auth-role').value } } })
       : await db.auth.signInWithPassword({ email, password });
+    submit.disabled = false; submit.textContent = label;
     if (error) return ($('auth-error').textContent = 'Помилка: ' + error.message);
     if (!data.session) return ($('auth-error').textContent = 'Перевірте пошту й підтвердьте реєстрацію, потім увійдіть.');
     closeAuth();
@@ -102,7 +105,7 @@
     const rooms = o.rooms.match(/(\d+) кімн\., (\d+) м²/) || [];
     const when = o.scheduled_at ? new Date(o.scheduled_at) : null;
     return {
-      id: String(o.id), status: o.status, mine: o.client_id === user.id, taken: o.cleaner_id === user.id,
+      raw: { o, d }, id: String(o.id), status: o.status, mine: o.client_id === user.id, taken: o.cleaner_id === user.id,
       title: esc(o.kind + ', ' + o.rooms), typeName: esc(o.kind),
       type: Object.keys(TYPES).find(k => TYPES[k] === o.kind) || 'general',
       clientName: esc(names[o.client_id] || 'прихований до прийняття'),
@@ -132,14 +135,15 @@
       const details = Object.fromEntries(d.data.map(x => [x.order_id, x]));
       const all = o.data.map(x => toRequest(x, details[x.id], names));
       mine = all.filter(r => r.mine);
-      list = all.filter(r => !r.mine && r.status !== 'cancelled');
-    } else profile = null;
+      list = all.filter(r => !r.mine && r.status === 'open');
+      myWork = all.filter(r => r.taken && r.status !== 'cancelled');
+    } else { profile = null; myWork = []; }
     requestsData = list; myOrdersData = mine;
     if (!list.some(r => r.id === selectedRequestId)) {
       selectedRequestId = null;
       $('request-detail-card').innerHTML = '<p class="text-xs text-center text-slate-400 py-8">Оберіть замовлення зі списку або на карті</p>';
     }
-    applyFilters(); updateTabs(); renderMyOrders();
+    applyFilters(); updateTabs(); renderMyOrders(); renderWork(); renderProfile();
     if (selectedRequestId) selectRequest(selectedRequestId);
   }
 
@@ -188,12 +192,89 @@
         <h3 class="font-bold">${r.title}</h3>
         <p class="text-xs text-slate-500">📍 ${r.city}, ${r.address}<br>📅 ${r.date} ${r.time}</p>
         ${r.cleanerName ? `<p class="text-xs">Клінер: ${r.cleanerName}</p>` : ''}
-        <div class="flex gap-2">${r.status === 'accepted' ? btn(r, 'done', 'Виконано') : ''}${['open', 'accepted'].includes(r.status) ? btn(r, 'cancel', 'Скасувати') : ''}</div>
+        <div class="flex flex-wrap gap-2"><button onclick="repeatOrder('${r.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white">Замовити ще раз</button>${r.status === 'accepted' ? btn(r, 'done', 'Виконано') : ''}${['open', 'accepted'].includes(r.status) ? btn(r, 'cancel', 'Скасувати') : ''}</div>
       </div>`).join('')
       : `<p class="text-center py-12 text-slate-400">${user ? 'У вас поки немає замовлень' : 'Увійдіть, щоб бачити свої замовлення'}</p>`;
   };
 
   openChat = () => showToast('Чат ще не підключений.');
+
+  // --- Окремі сторінки клієнта та клінера ---
+  const roleSwitch = $('role-cleaner-btn').parentElement;
+  const showRoleSwitch = show => { roleSwitch.style.display = show ? '' : 'none'; };
+  document.querySelector('main').insertAdjacentHTML('beforeend',
+    '<section id="tab-my-work" class="tab-content hidden max-w-4xl mx-auto space-y-4"><h2 class="text-2xl font-black">Моя робота</h2><div id="my-work-list" class="space-y-4"></div></section>');
+
+  updateTabs = function () {
+    const tabs = currentRole === 'cleaner'
+      ? [['requests', 'search', 'Замовлення'], ['my-work', 'briefcase', `Моя робота (${myWork.length})`], ['calculator', 'calculator', 'Калькулятор'], ['profile', 'user', 'Профіль']]
+      : [['create', 'plus-circle', 'Замовити'], ['my-orders', 'clipboard-list', `Мої замовлення (${myOrdersData.length})`], ['calculator', 'calculator', 'Калькулятор']];
+    $('tabs-container').innerHTML = tabs.map(([id, icon, label]) => `
+      <button onclick="switchTab('${id}')" class="py-3 px-2 border-b-2 flex items-center gap-2 whitespace-nowrap ${currentTab === id ? 'border-teal-500 text-teal-600 font-bold' : 'border-transparent text-slate-500'}">
+        <i data-lucide="${icon}" class="w-4 h-4"></i> ${label}</button>`).join('');
+    lucide.createIcons();
+  };
+
+  function renderWork() {
+    $('my-work-list').innerHTML = myWork.length ? myWork.map(r => `
+      <div class="p-5 rounded-2xl border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 space-y-2">
+        <div class="flex justify-between"><span class="text-xs font-bold text-emerald-600">${r.status === 'done' ? 'Виконано' : 'У роботі'}</span><span class="font-black">${r.budget} ₴</span></div>
+        <h3 class="font-bold">${r.title}</h3>
+        <p class="text-xs text-slate-500">📍 ${r.city}, ${r.address}<br>📅 ${r.date} ${r.time}<br>👤 ${r.clientName}</p>
+        <p class="text-xs">${r.description}</p>
+      </div>`).join('') : '<p class="text-center py-12 text-slate-400">Прийнятих замовлень поки немає</p>';
+  }
+
+  function renderProfile() {
+    if (!profile) return;
+    $('tab-profile').innerHTML = `
+      <div class="p-6 rounded-2xl border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 space-y-2">
+        <h2 class="text-xl font-bold">${esc(profile.name || 'Без імені')}</h2>
+        <p class="text-sm text-slate-500">${esc(profile.phone || 'Телефон не вказано')}</p>
+        <p class="text-sm font-semibold ${profile.verified ? 'text-emerald-600' : 'text-amber-500'}">${profile.verified ? '✓ Перевірений клінер' : 'Очікує перевірки: замовлення поки недоступні'}</p>
+      </div>`;
+  }
+
+  // --- Чек-лист прибирання ---
+  const CHECKLIST = {
+    general: ['Пил з усіх поверхонь, включно з важкодоступними', 'Кухня: фасади, плита, витяжка зовні', 'Санвузол: сантехніка, плитка, дзеркала', 'Підлога та плінтуси', 'Двері, вимикачі, ручки', 'Винесення сміття'],
+    maintenance: ['Пил з відкритих поверхонь', 'Пилосос і вологе прибирання підлоги', 'Кухня: стільниця, плита, мийка', 'Санвузол: унітаз, раковина, дзеркало', 'Винесення сміття'],
+    repair: ['Видалення будівельного пилу', 'Сліди фарби та затирки, де це безпечно для поверхні', 'Вікна, рами, підвіконня', 'Сантехніка та плитка', 'Підлога та плінтуси'],
+    office: ['Столи та відкриті поверхні', 'Підлога', 'Кухонна зона', 'Санвузли', 'Винесення сміття']
+  };
+  $('wizard-step-1').querySelector('button[onclick="goToStep(2)"]').insertAdjacentHTML('beforebegin',
+    '<div id="checklist" class="p-3 rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-slate-900 text-xs"></div>');
+  function renderChecklist() {
+    $('checklist').innerHTML = '<p class="font-bold mb-1">Що входить у прибирання:</p>' + CHECKLIST[wizardSelectedType].map(x => `<p>✓ ${x}</p>`).join('');
+  }
+  const baseSetType = setWizardType;
+  setWizardType = type => { baseSetType(type); renderChecklist(); };
+  renderChecklist();
+
+  // Ціна в замовленні рахується за тими ж ставками, що й у калькуляторі
+  const baseRecalc = recalcWizardPrice;
+  recalcWizardPrice = () => {
+    baseRecalc();
+    const rate = { general: 50, maintenance: 30, repair: 75, office: 25 }[wizardSelectedType];
+    const extras = document.querySelectorAll('.wiz-extra-check:checked').length;
+    $('wiz-budget').value = (Number($('wiz-area').value) || 50) * rate + extras * 350;
+  };
+
+  window.repeatOrder = id => {
+    const r = myOrdersData.find(x => x.id === id);
+    if (!r) return;
+    const { o, d } = r.raw;
+    const size = o.rooms.match(/(\d+) кімн\., (\d+) м²/);
+    setWizardType(r.type);
+    $('wiz-title').value = o.kind;
+    if (size) { $('wiz-rooms').value = size[1]; $('wiz-area').value = size[2]; }
+    $('wiz-city').value = o.city;
+    $('wiz-address').value = d?.address || '';
+    $('wiz-date').value = '';
+    switchTab('create');
+    goToStep(3);
+    showToast('Оберіть нову дату й перевірте деталі');
+  };
 
   window.addEventListener('load', () => {
     applyFilters();
@@ -206,7 +287,9 @@
       welcome(!user);
       setTimeout(async () => {
         await load();
-        if (event !== 'USER_UPDATED' && profile) {
+        showRoleSwitch(!user);
+        if (profile && roleSetFor !== profile.id) {
+          roleSetFor = profile.id;
           setRole(profile.role);
           if (profile.role === 'cleaner' && !profile.verified) showToast('Акаунт клінера ще не перевірений.');
         }
